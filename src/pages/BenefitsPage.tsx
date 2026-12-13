@@ -137,9 +137,15 @@ export function BenefitsPage() {
                     />
                   )}
                 </td>
-                <td className="td font-medium">{b.company_name}</td>
-                <td className="td">
-                  <div className="text-[13px]">{b.title}</div>
+                <td className="td font-medium max-w-[180px]">
+                  <div className="truncate" title={b.company_name}>
+                    {b.company_name}
+                  </div>
+                </td>
+                <td className="td max-w-md">
+                  <div className="text-[13px] truncate" title={b.title}>
+                    {b.title}
+                  </div>
                   {b.description && (
                     <div className="text-[11px] text-white/45 mt-0.5 leading-snug line-clamp-2 max-w-md">
                       {b.description}

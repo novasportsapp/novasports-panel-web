@@ -28,6 +28,11 @@ export function BenefitFormModal({ open, onClose, benefit }: Props) {
   const [displayOrder, setDisplayOrder] = useState('0');
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  // La imagen existente ya se quitó (DELETE confirmado) pero el `benefit` que
+  // llega por props es una foto fija de cuando se abrió el modal: sin este
+  // flag local, el placeholder seguiría mostrando la imagen vieja hasta que
+  // la lista se vuelva a abrir.
+  const [existingImageRemoved, setExistingImageRemoved] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -38,6 +43,7 @@ export function BenefitFormModal({ open, onClose, benefit }: Props) {
     setIsActive(benefit?.is_active ?? true);
     setDisplayOrder(String(benefit?.display_order ?? 0));
     setImageFile(null);
+    setExistingImageRemoved(false);
   }, [open, benefit]);
 
   useEffect(() => {
@@ -75,6 +81,16 @@ export function BenefitFormModal({ open, onClose, benefit }: Props) {
       }
       qc.invalidateQueries({ queryKey: ['partner-benefits'] });
       onClose();
+    },
+    onError: (e) => toast.error(e),
+  });
+
+  const removeImage = useMutation({
+    mutationFn: () => benefitsApi.removeImage(benefit!.id),
+    onSuccess: () => {
+      toast.success('Imagen quitada');
+      setExistingImageRemoved(true);
+      qc.invalidateQueries({ queryKey: ['partner-benefits'] });
     },
     onError: (e) => toast.error(e),
   });
@@ -152,7 +168,7 @@ export function BenefitFormModal({ open, onClose, benefit }: Props) {
                 className="shrink-0 rounded-lg object-cover border border-white/15 bg-white/5"
                 style={{ width: 48, height: 48 }}
               />
-            ) : benefit?.image_url ? (
+            ) : benefit?.image_url && !existingImageRemoved ? (
               <img
                 src={benefit.image_url}
                 alt=""
@@ -164,7 +180,7 @@ export function BenefitFormModal({ open, onClose, benefit }: Props) {
               <input
                 type="file"
                 accept={IMAGE_ACCEPT}
-                disabled={save.isPending}
+                disabled={save.isPending || removeImage.isPending}
                 className="block w-full text-[12px] text-white/60 file:mr-3 file:rounded-md file:border file:border-line file:bg-night-800 file:px-3 file:py-1.5 file:text-[12px] file:text-white/80 hover:file:bg-night-700"
                 onChange={(e) => setImageFile(e.target.files?.[0] || null)}
               />
@@ -175,6 +191,15 @@ export function BenefitFormModal({ open, onClose, benefit }: Props) {
                   onClick={() => setImageFile(null)}
                 >
                   Quitar selección
+                </button>
+              ) : benefit?.image_url && !existingImageRemoved ? (
+                <button
+                  type="button"
+                  className="mt-1 text-[11px] text-red-300/80 hover:text-red-300"
+                  disabled={removeImage.isPending}
+                  onClick={() => removeImage.mutate()}
+                >
+                  {removeImage.isPending ? 'Quitando…' : 'Quitar imagen'}
                 </button>
               ) : null}
             </div>

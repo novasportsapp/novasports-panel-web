@@ -394,4 +394,6 @@ export const benefitsApi = {
       body,
     });
   },
+  removeImage: (id: string) =>
+    apiRequest<{ benefit: PartnerBenefit }>(`/admin/partner-benefits/${id}/image`, { method: 'DELETE' }),
 };
