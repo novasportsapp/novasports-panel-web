@@ -9,6 +9,7 @@ import type {
   NovaLeaderboardResult, AdminAchievement, AdminEvaluation,
   ContextOvrState,
   OvrContext,
+  PartnerBenefit,
 } from '@/types';
 
 // ---------- auth ----------
@@ -364,4 +365,35 @@ export const leaderboardApi = {
     apiRequest<NovaLeaderboardResult>('/admin/leaderboard', {
       query: filter as any,
     }),
+};
+
+// ---------- partner benefits ("Beneficios") ----------
+export type PartnerBenefitInput = {
+  company_name: string;
+  title: string;
+  description?: string | null;
+  link_url?: string | null;
+  is_active?: boolean;
+  display_order?: number;
+};
+
+export const benefitsApi = {
+  list: () => apiRequest<{ benefits: PartnerBenefit[] }>('/admin/partner-benefits'),
+  create: (body: PartnerBenefitInput) =>
+    apiRequest<{ benefit: PartnerBenefit }>('/admin/partner-benefits', { method: 'POST', body }),
+  update: (id: string, body: Partial<PartnerBenefitInput>) =>
+    apiRequest<{ benefit: PartnerBenefit }>(`/admin/partner-benefits/${id}`, { method: 'PATCH', body }),
+  remove: (id: string) =>
+    apiRequest<{ deleted: boolean }>(`/admin/partner-benefits/${id}`, { method: 'DELETE' }),
+  /** Multipart field `image`. No forma parte del create/update; fallos no deshacen el beneficio. */
+  uploadImage: (id: string, file: File) => {
+    const body = new FormData();
+    body.append('image', file);
+    return apiRequest<{ benefit: PartnerBenefit }>(`/admin/partner-benefits/${id}/image`, {
+      method: 'POST',
+      body,
+    });
+  },
+  removeImage: (id: string) =>
+    apiRequest<{ benefit: PartnerBenefit }>(`/admin/partner-benefits/${id}/image`, { method: 'DELETE' }),
 };

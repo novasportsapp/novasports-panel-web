@@ -557,3 +557,17 @@ export type ContextOvrState = {
 };
 
 export type OvrContext = 'category' | 'open';
+
+/** Beneficio de una empresa aliada, mostrado a jugador/coach en la app (tab "Beneficios"). */
+export type PartnerBenefit = {
+  id: string;
+  company_name: string;
+  title: string;
+  description: string | null;
+  link_url: string | null;
+  image_url: string | null;
+  is_active: boolean;
+  display_order: number;
+  created_at: string;
+  updated_at: string;
+};
