@@ -34,6 +34,7 @@ export function AppLayout() {
             <TopNav to="/links">Vínculos</TopNav>
             <TopNav to="/reports" badge={reportsCount}>Reportes</TopNav>
             <TopNav to="/storage">Almacenamiento</TopNav>
+            <TopNav to="/benefits">Beneficios</TopNav>
             {admin?.is_super_admin && <TopNav to="/admins">Admins</TopNav>}
           </nav>
 

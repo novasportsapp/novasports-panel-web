@@ -11,6 +11,7 @@ import { CoachesPage } from '@/pages/CoachesPage';
 import { StoragePage } from '@/pages/StoragePage';
 import { AdminsPage } from '@/pages/AdminsPage';
 import { LeaderboardPage } from '@/pages/LeaderboardPage';
+import { BenefitsPage } from '@/pages/BenefitsPage';
 import { AppLayout } from '@/layout/AppLayout';
 import { ConfirmProvider } from '@/ui/Confirm';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
@@ -61,6 +62,7 @@ export default function App() {
               <Route path="/reports" element={<ReportsListPage />} />
               <Route path="/reports/:id" element={<ReportDetailPage />} />
               <Route path="/storage" element={<StoragePage />} />
+              <Route path="/benefits" element={<BenefitsPage />} />
               <Route
                 path="/leaderboard"
                 element={
