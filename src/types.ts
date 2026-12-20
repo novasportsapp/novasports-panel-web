@@ -516,6 +516,42 @@ export type CoachesPendingCounts = {
   total: number;
 };
 
+export type TournamentWinEntryType = 'circuit' | 'national_team';
+export type TournamentWinFilter = 'pending' | 'approved' | 'rejected' | 'all';
+export type AthleteRankingContext = {
+  linked: boolean;
+  ranking_type: 'national' | 'country_open' | null;
+  ranking_type_label: string | null;
+  board_name: string | null;
+  position: number | null;
+} | null;
+export type TournamentWin = {
+  id: string;
+  title: string;
+  file_name: string | null;
+  won_on: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  status_label: string;
+  created_at: string | null;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+  auto_rejected: boolean;
+  image_url: string | null;
+  moderation: CoachCertification['moderation']; // misma forma, reusar el tipo
+  moderation_text: string | null;
+  can_approve: boolean;
+  can_reject: boolean;
+  athlete: { id: string | null; full_name: string | null; photo_url: string | null } | null;
+  entry_type?: TournamentWinEntryType;
+  category?: string | null;
+  circuit_name?: string | null;
+  country_code?: string | null;
+  country_flag_url?: string | null;
+  competition_name?: string | null;
+  placement?: string | null;
+  ranking_context?: AthleteRankingContext;
+};
+
 export type Session = {
   access_token: string;
   refresh_token: string;

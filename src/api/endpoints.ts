@@ -5,6 +5,7 @@ import type {
   ReportRow, ReportsMeta, ReportStatus, ReportsQueue,
   CoachTestimonial, TestimonialFilter, CoachCertification, CertificationFilter,
   CoachesPendingCounts, ImportMode, ImportSummary,
+  TournamentWin, TournamentWinFilter,
   PillarSeedState, PillarSeedPatchBody,
   NovaLeaderboardResult, AdminAchievement, AdminEvaluation,
   ContextOvrState,
@@ -301,6 +302,19 @@ export const coachesApi = {
     apiRequest<{ certification: CoachCertification | null }>(
       `/admin/coaches/certifications/${id}/review`,
       { method: 'POST', body }
+    ),
+};
+
+// ---------- tournament wins ----------
+export const tournamentWinsApi = {
+  list: (status: TournamentWinFilter) =>
+    apiRequest<{ tournament_wins: TournamentWin[] }>('/admin/tournament-wins', {
+      query: { status },
+    }),
+  review: (id: string, body: { action: 'approve' | 'reject'; reason?: string }) =>
+    apiRequest<{ tournament_win: TournamentWin | null }>(
+      `/admin/tournament-wins/${id}/review`,
+      { method: 'POST', body },
     ),
 };
 
