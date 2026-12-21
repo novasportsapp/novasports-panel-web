@@ -516,7 +516,8 @@ export type CoachesPendingCounts = {
   total: number;
 };
 
-export type TournamentWinEntryType = 'circuit' | 'national_team';
+/** `year_end_ranking` es un ranking pasado (posición final de un año), no un trofeo. */
+export type TournamentWinEntryType = 'circuit' | 'national_team' | 'year_end_ranking';
 export type TournamentWinFilter = 'pending' | 'approved' | 'rejected' | 'all';
 export type AthleteRankingEntry = {
   ranking_type: 'national' | 'country_open';
@@ -556,7 +557,8 @@ export type TournamentWin = {
   country_code?: string | null;
   country_flag_url?: string | null;
   competition_name?: string | null;
-  /** Selección: puesto (texto libre). Circuito: `CircuitPlacement` o null (= campeón). */
+  /** Selección: puesto (texto libre). Circuito: `CircuitPlacement` o null (= campeón).
+   *  Ranking pasado: posición final ("2"), y `competition_name` es el nombre del ranking. */
   placement?: string | null;
   city?: string | null;
   ranking_context?: AthleteRankingContext;

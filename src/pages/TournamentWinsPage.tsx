@@ -115,11 +115,9 @@ function AthleteCell({ athlete }: { athlete: TournamentWin['athlete'] }) {
   return <PersonCell name={athlete.full_name} photoUrl={athlete.photo_url} fallbackName="Atleta" />;
 }
 
-function TournamentCell({ win }: { win: TournamentWin }) {
-  const isNationalTeam = win.entry_type === 'national_team';
-  const year = yearFromWonOn(win.won_on);
+function WinThumb({ win }: { win: TournamentWin }) {
   return (
-    <div className="flex items-center gap-2.5">
+    <>
       {win.image_url ? (
         <img
           src={win.image_url}
@@ -131,6 +129,44 @@ function TournamentCell({ win }: { win: TournamentWin }) {
           <IconTrophy size={20} />
         </div>
       )}
+    </>
+  );
+}
+
+function PastRankingCell({ win }: { win: TournamentWin }) {
+  const detail = [win.placement ? `#${win.placement}` : null, win.category, yearFromWonOn(win.won_on)]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5 max-w-[220px]">
+        <span className="truncate">{win.competition_name || win.title}</span>
+        <span className="badge border border-line bg-white/[.04] text-white/45 shrink-0">Ranking pasado</span>
+      </div>
+      {win.created_by_admin && (
+        <span className="badge border border-line bg-white/[.04] text-white/45 mt-0.5 inline-block">
+          Agregado por admin
+        </span>
+      )}
+      <div className="text-[11px] text-white/45 truncate max-w-[220px]">{detail}</div>
+    </div>
+  );
+}
+
+function TournamentCell({ win }: { win: TournamentWin }) {
+  const isNationalTeam = win.entry_type === 'national_team';
+  const year = yearFromWonOn(win.won_on);
+  if (win.entry_type === 'year_end_ranking') {
+    return (
+      <div className="flex items-center gap-2.5">
+        <WinThumb win={win} />
+        <PastRankingCell win={win} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2.5">
+      <WinThumb win={win} />
       <div className="min-w-0">
         {isNationalTeam ? (
           <div className="flex items-center gap-1.5 truncate max-w-[220px]">
