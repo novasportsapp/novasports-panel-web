@@ -550,6 +550,19 @@ export type TournamentWin = {
   competition_name?: string | null;
   placement?: string | null;
   ranking_context?: AthleteRankingContext;
+  created_by_admin?: boolean;
+};
+
+export type CreateTournamentWinInput = {
+  athleteId: string;
+  title: string;
+  wonOn?: string | undefined;
+  entryType: TournamentWinEntryType;
+  category?: string | undefined;
+  circuitName?: string | undefined;
+  countryCode?: string | undefined;
+  competitionName?: string | undefined;
+  placement?: string | undefined;
 };
 
 export type Session = {
