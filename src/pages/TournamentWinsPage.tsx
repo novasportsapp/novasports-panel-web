@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { tournamentWinsApi } from '@/api/endpoints';
 import { SegmentedControl, type Segment } from '@/ui/SegmentedControl';
+import { IconTrophy } from '@/ui/Icons';
 import { SkeletonRows } from '@/ui/Skeleton';
 import { EmptyState } from '@/ui/EmptyState';
 import type { AthleteRankingContext, TournamentWin, TournamentWinFilter } from '@/types';
@@ -65,7 +66,9 @@ function TournamentCell({ win }: { win: TournamentWin }) {
           className="w-14 h-10 rounded object-cover border border-line"
         />
       ) : (
-        <div className="w-14 h-10 rounded bg-white/10" />
+        <div className="w-14 h-10 rounded bg-white/10 border border-line flex items-center justify-center text-white/25 shrink-0">
+          <IconTrophy size={20} />
+        </div>
       )}
       <div className="min-w-0">
         {isNationalTeam ? (
