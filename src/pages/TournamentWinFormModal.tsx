@@ -203,7 +203,10 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
             <button
               type="button"
               className="btn !py-1 !px-2.5 text-[12px] shrink-0"
-              onClick={() => setSelectedAthlete(null)}
+              onClick={() => {
+                setSelectedAthlete(null);
+                setSubmitAttempted(false);
+              }}
             >
               Cambiar jugador
             </button>
@@ -218,6 +221,9 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
             />
+            {submitAttempted && !titleOk && (
+              <p className="text-[11px] text-red-300 mt-1">Escribe un título.</p>
+            )}
           </div>
 
           <div>
@@ -227,7 +233,10 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                 type="button"
                 aria-pressed={form.entryType === 'circuit'}
                 className={`btn !py-1.5 ${form.entryType === 'circuit' ? '!border-nova-cyan !text-nova-cyan' : ''}`}
-                onClick={() => setForm((f) => ({ ...f, entryType: 'circuit' }))}
+                onClick={() => {
+                  setForm((f) => ({ ...f, entryType: 'circuit' }));
+                  setSubmitAttempted(false);
+                }}
               >
                 Circuito
               </button>
@@ -235,7 +244,10 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                 type="button"
                 aria-pressed={form.entryType === 'national_team'}
                 className={`btn !py-1.5 ${form.entryType === 'national_team' ? '!border-nova-cyan !text-nova-cyan' : ''}`}
-                onClick={() => setForm((f) => ({ ...f, entryType: 'national_team' }))}
+                onClick={() => {
+                  setForm((f) => ({ ...f, entryType: 'national_team' }));
+                  setSubmitAttempted(false);
+                }}
               >
                 Selección nacional
               </button>
@@ -250,6 +262,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                   <button
                     key={c}
                     type="button"
+                    aria-pressed={form.circuitName === c}
                     className={`btn !py-1 !px-2.5 text-[12px] ${form.circuitName === c ? '!border-nova-cyan !text-nova-cyan' : ''}`}
                     onClick={() => setForm((f) => ({ ...f, circuitName: c }))}
                   >
@@ -322,7 +335,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                 value={form.wonOn}
                 onChange={(e) => setForm((f) => ({ ...f, wonOn: e.target.value }))}
               />
-              {!yearOk && (
+              {(submitAttempted || form.wonOn.trim().length === 4) && !yearOk && (
                 <p className="text-[11px] text-red-300 mt-1">
                   {YEAR_PATTERN.test(form.wonOn.trim())
                     ? `Año entre ${MIN_YEAR} y ${currentYear()}.`
