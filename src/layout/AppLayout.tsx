@@ -3,6 +3,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { IconLogout } from '@/ui/Icons';
 import { useReportsQueueCount } from '@/hooks/useReports';
 import { useCoachesPendingCounts } from '@/hooks/useCoaches';
+import { useTournamentWinsPendingCount } from '@/hooks/useTournamentWinsPendingCount';
 
 export function AppLayout() {
   const { admin, signOut } = useAuth();
@@ -10,6 +11,7 @@ export function AppLayout() {
   const queue = queueQ.data?.queue;
   const reportsCount = (queue?.open ?? 0) + (queue?.reviewing ?? 0);
   const coachesCount = useCoachesPendingCounts().data?.total ?? 0;
+  const trophyCount = useTournamentWinsPendingCount().data ?? 0;
   return (
     <div className="min-h-screen flex flex-col">
       <header className="chrome">
@@ -31,6 +33,7 @@ export function AppLayout() {
             <TopNav to="/rankings">Rankings</TopNav>
             <TopNav to="/users">Usuarios</TopNav>
             <TopNav to="/coaches" badge={coachesCount}>Coaches</TopNav>
+            <TopNav to="/tournament-wins" badge={trophyCount}>Trofeos</TopNav>
             <TopNav to="/links">Vínculos</TopNav>
             <TopNav to="/reports" badge={reportsCount}>Reportes</TopNav>
             <TopNav to="/storage">Almacenamiento</TopNav>

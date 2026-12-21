@@ -8,6 +8,7 @@ import { UsersPage } from '@/pages/UsersPage';
 import { ReportsListPage } from '@/pages/ReportsListPage';
 import { ReportDetailPage } from '@/pages/ReportDetailPage';
 import { CoachesPage } from '@/pages/CoachesPage';
+import TournamentWinsPage from '@/pages/TournamentWinsPage';
 import { StoragePage } from '@/pages/StoragePage';
 import { AdminsPage } from '@/pages/AdminsPage';
 import { LeaderboardPage } from '@/pages/LeaderboardPage';
@@ -59,6 +60,7 @@ export default function App() {
               <Route path="/links" element={<LinksPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/coaches" element={<CoachesPage />} />
+              <Route path="/tournament-wins" element={<TournamentWinsPage />} />
               <Route path="/reports" element={<ReportsListPage />} />
               <Route path="/reports/:id" element={<ReportDetailPage />} />
               <Route path="/storage" element={<StoragePage />} />
