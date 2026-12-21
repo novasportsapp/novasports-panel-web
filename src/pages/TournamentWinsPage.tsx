@@ -36,6 +36,7 @@ export function TournamentWinStatusBadge({ win }: { win: TournamentWin }) {
 const MAX_VISIBLE_RANKINGS = 2;
 
 type RankingLike = {
+  ranking_type?: string | null;
   ranking_type_label?: string | null;
   board_name?: string | null;
   position?: number | null;
@@ -46,32 +47,39 @@ function rankingText(r: RankingLike): string {
   return r.position != null ? `${name} · #${r.position}` : name;
 }
 
+function hasRankingData(r: RankingLike): boolean {
+  return Boolean(r.board_name || r.ranking_type_label) || r.position != null;
+}
+
 export function RankingContextBadge({ context }: { context: AthleteRankingContext | undefined }) {
-  if (!context || !context.linked) {
+  const entries: RankingLike[] =
+    !context || !context.linked
+      ? []
+      : (context.rankings && context.rankings.length > 0 ? context.rankings : [context]).filter(hasRankingData);
+  if (entries.length === 0) {
     return (
-      <span className="badge border border-line bg-white/[.04] text-white/45 whitespace-nowrap truncate max-w-[13rem]">
-        Sin datos de ranking
+      <span className="badge border border-line bg-white/[.04] text-white/45 whitespace-nowrap max-w-full">
+        <span className="truncate">Sin datos de ranking</span>
       </span>
     );
   }
-  const entries: RankingLike[] =
-    context.rankings && context.rankings.length > 0 ? context.rankings : [context];
   const visible = entries.slice(0, MAX_VISIBLE_RANKINGS);
   const hidden = entries.slice(MAX_VISIBLE_RANKINGS);
   return (
-    <div className="flex flex-wrap items-center gap-1 max-w-[13rem]">
+    <div className="flex flex-wrap items-center gap-1 max-w-full">
       {visible.map((r, i) => (
         <span
-          key={i}
+          key={`${r.ranking_type ?? 'legacy'}-${i}`}
           title={rankingText(r)}
-          className="badge border border-line bg-white/[.06] text-white/75 whitespace-nowrap truncate max-w-full"
+          className="badge border border-line bg-white/[.06] text-white/75 whitespace-nowrap max-w-full"
         >
-          {rankingText(r)}
+          <span className="truncate">{rankingText(r)}</span>
         </span>
       ))}
       {hidden.length > 0 && (
         <span
           title={hidden.map(rankingText).join('\n')}
+          aria-label={`${hidden.length} ${hidden.length === 1 ? 'ranking más' : 'rankings más'}: ${hidden.map(rankingText).join(', ')}`}
           className="badge border border-line bg-white/[.04] text-white/55 whitespace-nowrap"
         >
           +{hidden.length}
@@ -98,7 +106,7 @@ function TournamentCell({ win }: { win: TournamentWin }) {
           className="w-14 h-10 rounded object-cover border border-line"
         />
       ) : (
-        <div className="w-14 h-10 rounded bg-white/10 border border-line flex items-center justify-center text-white/25 shrink-0">
+        <div className="w-14 h-10 rounded bg-white/10 border border-line flex items-center justify-center text-white/35 shrink-0" aria-hidden="true">
           <IconTrophy size={20} />
         </div>
       )}
