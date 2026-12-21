@@ -75,7 +75,14 @@ function TournamentCell({ win }: { win: TournamentWin }) {
             <span className="badge border border-line bg-white/[.04] text-white/45 shrink-0">Selección</span>
           </div>
         ) : (
-          <div className="truncate max-w-[220px]">{win.circuit_name || win.title}</div>
+          <div className="flex items-center gap-1.5 truncate max-w-[220px]">
+            <span className="truncate">{win.circuit_name || win.title}</span>
+          </div>
+        )}
+        {win.created_by_admin && (
+          <span className="badge border border-line bg-white/[.04] text-white/45 mt-0.5 inline-block">
+            Agregado por admin
+          </span>
         )}
         <div className="text-[11px] text-white/45 truncate max-w-[220px]">
           {isNationalTeam

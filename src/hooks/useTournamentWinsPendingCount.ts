@@ -6,6 +6,8 @@ export function useTournamentWinsPendingCount() {
     queryKey: ['tournament-wins', 'pending'],
     queryFn: () => tournamentWinsApi.list('pending'),
     select: (d) => d.tournament_wins.length,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
     staleTime: 30_000,
   });
 }

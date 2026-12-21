@@ -46,6 +46,7 @@ export function TournamentWinReviewModal({
   const w = tournamentWin;
   const trimmed = reason.trim();
   const isNationalTeam = w?.entry_type === 'national_team';
+  const isAdminCreated = !!w?.created_by_admin;
 
   return (
     <Modal
@@ -65,6 +66,10 @@ export function TournamentWinReviewModal({
                   className="max-h-[70vh] max-w-full object-contain"
                 />
               </a>
+            ) : isAdminCreated ? (
+              <span className="text-white/50 text-sm text-center px-4">
+                Agregado por un administrador — sin certificado adjunto.
+              </span>
             ) : (
               <span className="text-white/50 text-sm">No se pudo cargar la imagen.</span>
             )}
@@ -75,7 +80,11 @@ export function TournamentWinReviewModal({
 
             <div className="flex flex-wrap items-center gap-2">
               <TournamentWinStatusBadge win={w} />
-              <ModerationBadge certification={{ moderation: w.moderation }} />
+              {isAdminCreated ? (
+                <span className="badge border border-line bg-white/[.04] text-white/60">Agregado por admin</span>
+              ) : (
+                <ModerationBadge certification={{ moderation: w.moderation }} />
+              )}
             </div>
 
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
@@ -109,8 +118,12 @@ export function TournamentWinReviewModal({
               )}
               <dt className="text-white/45">Categoría</dt>
               <dd className="text-white/80">{w.category || '—'}</dd>
-              <dt className="text-white/45">Archivo</dt>
-              <dd className="text-white/60 truncate">{w.file_name || '—'}</dd>
+              {!isAdminCreated && (
+                <>
+                  <dt className="text-white/45">Archivo</dt>
+                  <dd className="text-white/60 truncate">{w.file_name || '—'}</dd>
+                </>
+              )}
               <dt className="text-white/45">Subido</dt>
               <dd className="text-white/80">{formatDate(w.created_at)}</dd>
               {w.reviewed_at && (
@@ -139,7 +152,7 @@ export function TournamentWinReviewModal({
               </p>
             </div>
 
-            {w.moderation.flags.length > 0 && (
+            {!isAdminCreated && w.moderation.flags.length > 0 && (
               <div>
                 <div className="label">Alertas de Google Vision</div>
                 <ul className="space-y-1">
@@ -153,16 +166,18 @@ export function TournamentWinReviewModal({
               </div>
             )}
 
-            <div>
-              <div className="label">Texto detectado en la imagen</div>
-              {w.moderation_text ? (
-                <pre className="whitespace-pre-wrap break-words text-[12px] text-white/75 bg-white/[.03] border border-line rounded-md p-2.5 max-h-48 overflow-auto font-sans">
-                  {w.moderation_text}
-                </pre>
-              ) : (
-                <div className="text-[12px] text-white/45">Sin texto detectado.</div>
-              )}
-            </div>
+            {!isAdminCreated && (
+              <div>
+                <div className="label">Texto detectado en la imagen</div>
+                {w.moderation_text ? (
+                  <pre className="whitespace-pre-wrap break-words text-[12px] text-white/75 bg-white/[.03] border border-line rounded-md p-2.5 max-h-48 overflow-auto font-sans">
+                    {w.moderation_text}
+                  </pre>
+                ) : (
+                  <div className="text-[12px] text-white/45">Sin texto detectado.</div>
+                )}
+              </div>
+            )}
 
             {rejecting ? (
               <form
@@ -205,6 +220,10 @@ export function TournamentWinReviewModal({
                   </button>
                 </div>
               </form>
+            ) : !w.can_approve && !w.can_reject ? (
+              <p className="text-[11px] text-white/45 text-right pt-1">
+                Creado directamente por un administrador — no requiere revisión.
+              </p>
             ) : (
               <div className="flex justify-end gap-2 pt-1">
                 {w.can_reject && (
