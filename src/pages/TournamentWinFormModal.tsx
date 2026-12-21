@@ -36,6 +36,12 @@ const COUNTRY_OPTIONS: { code: string; label: string }[] = [
 ];
 
 const YEAR_PATTERN = /^\d{4}$/;
+/** Mismo límite que usa la app mobile (`TournamentWinsManager.tsx`) para el año de un trofeo. */
+const MIN_YEAR = 1950;
+
+function currentYear(): number {
+  return new Date().getFullYear();
+}
 
 type SelectedAthlete = { id: string; full_name: string | null };
 
@@ -58,6 +64,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
   const [q, setQ] = useState('');
   const [selectedAthlete, setSelectedAthlete] = useState<SelectedAthlete | null>(null);
   const [form, setForm] = useState(emptyForm());
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const search = useQuery({
     queryKey: ['link-athlete-search', q],
@@ -69,6 +76,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
     setQ('');
     setSelectedAthlete(null);
     setForm(emptyForm());
+    setSubmitAttempted(false);
   };
 
   const close = () => {
@@ -107,7 +115,13 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
   const nationalOk = form.entryType === 'national_team'
     ? !!form.countryCode && form.competitionName.trim().length > 0 && form.placement.trim().length > 0
     : true;
-  const yearOk = form.wonOn.trim() === '' || YEAR_PATTERN.test(form.wonOn.trim());
+  const yearOk = (() => {
+    const trimmed = form.wonOn.trim();
+    if (trimmed === '') return true;
+    if (!YEAR_PATTERN.test(trimmed)) return false;
+    const year = Number(trimmed);
+    return year >= MIN_YEAR && year <= currentYear();
+  })();
   const canSubmit = !!selectedAthlete && titleOk && circuitOk && nationalOk && yearOk;
 
   return (
@@ -175,7 +189,8 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (canSubmit) create.mutate();
+            setSubmitAttempted(true);
+            if (canSubmit && !create.isPending) create.mutate();
           }}
         >
           <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[.06] bg-white/[.02] px-3 py-2.5">
@@ -195,10 +210,11 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
           </div>
 
           <div>
-            <label className="label">Título</label>
+            <label className="label">Título (obligatorio)</label>
             <input
               className="input"
               placeholder="p.ej. Campeón FEPAD 2026"
+              maxLength={200}
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
             />
@@ -209,6 +225,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
             <div className="flex gap-2">
               <button
                 type="button"
+                aria-pressed={form.entryType === 'circuit'}
                 className={`btn !py-1.5 ${form.entryType === 'circuit' ? '!border-nova-cyan !text-nova-cyan' : ''}`}
                 onClick={() => setForm((f) => ({ ...f, entryType: 'circuit' }))}
               >
@@ -216,6 +233,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               </button>
               <button
                 type="button"
+                aria-pressed={form.entryType === 'national_team'}
                 className={`btn !py-1.5 ${form.entryType === 'national_team' ? '!border-nova-cyan !text-nova-cyan' : ''}`}
                 onClick={() => setForm((f) => ({ ...f, entryType: 'national_team' }))}
               >
@@ -239,7 +257,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                   </button>
                 ))}
               </div>
-              {!circuitOk && (
+              {submitAttempted && !circuitOk && (
                 <p className="text-[11px] text-red-300 mt-1">Elige un circuito.</p>
               )}
             </div>
@@ -262,6 +280,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                 <input
                   className="input"
                   placeholder="p.ej. Mundial de Padel"
+                  maxLength={80}
                   value={form.competitionName}
                   onChange={(e) => setForm((f) => ({ ...f, competitionName: e.target.value }))}
                 />
@@ -271,13 +290,14 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                 <input
                   className="input"
                   placeholder="p.ej. 1er lugar"
+                  maxLength={40}
                   value={form.placement}
                   onChange={(e) => setForm((f) => ({ ...f, placement: e.target.value }))}
                 />
+                {submitAttempted && !nationalOk && (
+                  <p className="text-[11px] text-red-300 mt-1">Completa competencia y puesto.</p>
+                )}
               </div>
-              {!nationalOk && (
-                <p className="text-[11px] text-red-300 mt-1">Completa país, competencia y puesto.</p>
-              )}
             </>
           )}
 
@@ -287,6 +307,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               <input
                 className="input"
                 placeholder="p.ej. Primera"
+                maxLength={40}
                 value={form.category}
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
               />
@@ -297,6 +318,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                 className="input"
                 placeholder="AAAA"
                 maxLength={4}
+                inputMode="numeric"
                 value={form.wonOn}
                 onChange={(e) => setForm((f) => ({ ...f, wonOn: e.target.value }))}
               />
