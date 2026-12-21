@@ -92,7 +92,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
       });
     },
     onSuccess: () => {
-      toast.success('Trofeo agregado');
+      toast.success('Trofeo agregado — revísalo en la pestaña Aprobados');
       qc.invalidateQueries({ queryKey: ['tournament-wins'] });
       close();
     },
