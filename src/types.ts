@@ -556,10 +556,14 @@ export type TournamentWin = {
   country_code?: string | null;
   country_flag_url?: string | null;
   competition_name?: string | null;
+  /** Selección: puesto (texto libre). Circuito: `CircuitPlacement` o null (= campeón). */
   placement?: string | null;
   ranking_context?: AthleteRankingContext;
   created_by_admin?: boolean;
 };
+
+/** Resultado de un torneo de circuito (va en `placement`; null = campeón). */
+export type CircuitPlacement = 'Campeón' | 'Subcampeón';
 
 export type CreateTournamentWinInput = {
   athleteId: string;

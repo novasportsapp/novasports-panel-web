@@ -5,7 +5,7 @@ import { Avatar } from '@/ui/Avatar';
 import { EmptyState } from '@/ui/EmptyState';
 import { usersApi, tournamentWinsApi } from '@/api/endpoints';
 import { useToast } from '@/ui/Toast';
-import type { TournamentWinEntryType, UserRow } from '@/types';
+import type { CircuitPlacement, TournamentWinEntryType, UserRow } from '@/types';
 
 /** Mismos 5 valores cerrados que `WIN_CIRCUIT_NAMES` del backend (ver `tournamentWins.ts`). */
 const CIRCUIT_NAMES = ['FEPAD', 'Padel Plus', 'Quito Padel Tour', 'Padel Xperience', 'Be Padel'];
@@ -35,6 +35,8 @@ const COUNTRY_OPTIONS: { code: string; label: string }[] = [
   { code: 'PRY', label: 'Paraguay' },
 ];
 
+const CIRCUIT_RESULTS: CircuitPlacement[] = ['Campeón', 'Subcampeón'];
+
 const YEAR_PATTERN = /^\d{4}$/;
 /** Mismo límite que usa la app mobile (`TournamentWinsManager.tsx`) para el año de un trofeo. */
 const MIN_YEAR = 1950;
@@ -52,6 +54,7 @@ function emptyForm() {
     entryType: 'circuit' as TournamentWinEntryType,
     category: '',
     circuitName: null as string | null,
+    circuitResult: 'Campeón' as CircuitPlacement,
     countryCode: 'ECU',
     competitionName: '',
     placement: '',
@@ -96,7 +99,11 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
         circuitName: form.entryType === 'circuit' ? form.circuitName ?? undefined : undefined,
         countryCode: form.entryType === 'national_team' ? form.countryCode : undefined,
         competitionName: form.entryType === 'national_team' ? form.competitionName.trim() : undefined,
-        placement: form.entryType === 'national_team' ? form.placement.trim() : undefined,
+        // En circuito solo se manda el subcampeonato; sin `placement` el backend asume campeón.
+        placement:
+          form.entryType === 'national_team'
+            ? form.placement.trim()
+            : form.circuitResult === 'Subcampeón' ? 'Subcampeón' : undefined,
       });
     },
     onSuccess: () => {
@@ -255,25 +262,43 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
           </div>
 
           {form.entryType === 'circuit' ? (
-            <div>
-              <label className="label">Circuito</label>
-              <div className="flex flex-wrap gap-1.5">
-                {CIRCUIT_NAMES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={form.circuitName === c}
-                    className={`btn !py-1 !px-2.5 text-[12px] ${form.circuitName === c ? '!border-nova-cyan !text-nova-cyan' : ''}`}
-                    onClick={() => setForm((f) => ({ ...f, circuitName: c }))}
-                  >
-                    {c}
-                  </button>
-                ))}
+            <>
+              <div>
+                <label className="label">Circuito</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {CIRCUIT_NAMES.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={form.circuitName === c}
+                      className={`btn !py-1 !px-2.5 text-[12px] ${form.circuitName === c ? '!border-nova-cyan !text-nova-cyan' : ''}`}
+                      onClick={() => setForm((f) => ({ ...f, circuitName: c }))}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                {submitAttempted && !circuitOk && (
+                  <p className="text-[11px] text-red-300 mt-1">Elige un circuito.</p>
+                )}
               </div>
-              {submitAttempted && !circuitOk && (
-                <p className="text-[11px] text-red-300 mt-1">Elige un circuito.</p>
-              )}
-            </div>
+              <div>
+                <label className="label">Resultado</label>
+                <div className="flex gap-2">
+                  {CIRCUIT_RESULTS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      aria-pressed={form.circuitResult === r}
+                      className={`btn !py-1.5 ${form.circuitResult === r ? '!border-nova-cyan !text-nova-cyan' : ''}`}
+                      onClick={() => setForm((f) => ({ ...f, circuitResult: r }))}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
           ) : (
             <>
               <div>
