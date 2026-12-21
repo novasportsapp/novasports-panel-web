@@ -18,6 +18,13 @@ const REASON_SUGGESTIONS = [
   'El circuito o competencia no coincide',
 ];
 
+const RANKING_REASON_SUGGESTIONS = [
+  'La imagen no se lee bien',
+  'La posición no coincide con la imagen',
+  'El ranking no corresponde al jugador',
+  'Contenido no permitido',
+];
+
 export function TournamentWinReviewModal({
   tournamentWin, onClose,
 }: {
@@ -39,12 +46,16 @@ export function TournamentWinReviewModal({
     mutationFn: (body: { action: 'approve' | 'reject'; reason?: string }) =>
       tournamentWinsApi.review(tournamentWin!.id, body),
     onSuccess: (_d, body) => {
-      toast.success(body.action === 'approve' ? 'Torneo aprobado' : 'Torneo rechazado');
+      const label = tournamentWin?.entry_type === 'year_end_ranking' ? 'Ranking' : 'Torneo';
+      toast.success(`${label} ${body.action === 'approve' ? 'aprobado' : 'rechazado'}`);
       qc.invalidateQueries({ queryKey: ['tournament-wins'] });
       onClose();
     },
     onError: (e) => toast.error(e),
   });
+
+  const isPastRanking = tournamentWin?.entry_type === 'year_end_ranking';
+  const noun = isPastRanking ? 'ranking' : 'torneo';
 
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -55,23 +66,23 @@ export function TournamentWinReviewModal({
   const remove = useMutation({
     mutationFn: () => tournamentWinsApi.remove(tournamentWin!.id),
     onSuccess: () => {
-      toast.success('Torneo borrado');
+      toast.success(tournamentWin?.entry_type === 'year_end_ranking' ? 'Ranking borrado' : 'Torneo borrado');
       qc.invalidateQueries({ queryKey: ['tournament-wins'] });
       onClose();
     },
     onError: (e) => {
       qc.invalidateQueries({ queryKey: ['tournament-wins'] });
-      setDeleteError(e instanceof Error && e.message ? e.message : 'No se pudo borrar el torneo. Inténtalo de nuevo.');
+      setDeleteError(e instanceof Error && e.message ? e.message : 'No se pudo borrar. Inténtalo de nuevo.');
     },
   });
 
   const onDelete = async () => {
     setDeleteError(null);
     const ok = await confirm({
-      title: 'Borrar torneo',
+      title: isPastRanking ? 'Borrar ranking' : 'Borrar torneo',
       message: (
         <>
-          ¿Borrar este torneo de <strong>{tournamentWin?.athlete?.full_name || 'este jugador'}</strong>?
+          ¿Borrar este {noun} de <strong>{tournamentWin?.athlete?.full_name || 'este jugador'}</strong>?
           Se borrará de su perfil y no se puede deshacer.
         </>
       ),
@@ -90,7 +101,7 @@ export function TournamentWinReviewModal({
     <Modal
       open={!!w}
       onClose={onClose}
-      title={w ? `Torneo — ${w.athlete?.full_name || 'Usuario'}` : ''}
+      title={w ? `${isPastRanking ? 'Ranking pasado' : 'Torneo'} — ${w.athlete?.full_name || 'Usuario'}` : ''}
       width="max-w-4xl"
     >
       {w && (
@@ -126,40 +137,57 @@ export function TournamentWinReviewModal({
             </div>
 
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
-              <dt className="text-white/45">Nombre</dt>
-              <dd className="text-white/90 font-medium break-words">{w.title}</dd>
-              <dt className="text-white/45">Año</dt>
-              <dd className="text-white/80">{yearFromWonOn(w.won_on) || '—'}</dd>
-              <dt className="text-white/45">Tipo</dt>
-              <dd className="text-white/80">
-                {isNationalTeam ? 'Selección nacional' : 'Torneo de circuito'}
-              </dd>
-              {isNationalTeam ? (
+              {isPastRanking ? (
                 <>
-                  <dt className="text-white/45">País</dt>
-                  <dd className="text-white/80 flex items-center gap-1.5">
-                    {w.country_flag_url && (
-                      <img src={w.country_flag_url} alt="" className="w-5 h-3.5 object-cover rounded-sm" />
-                    )}
-                    <span>{w.country_code || '—'}</span>
-                  </dd>
-                  <dt className="text-white/45">Competencia</dt>
-                  <dd className="text-white/80">{w.competition_name || '—'}</dd>
-                  <dt className="text-white/45">Puesto</dt>
-                  <dd className="text-white/80">{w.placement || '—'}</dd>
+                  <dt className="text-white/45">Tipo</dt>
+                  <dd className="text-white/80">Ranking pasado</dd>
+                  <dt className="text-white/45">Ranking</dt>
+                  <dd className="text-white/90 font-medium break-words">{w.competition_name || w.title}</dd>
+                  <dt className="text-white/45">Posición final</dt>
+                  <dd className="text-white/80">{w.placement ? `#${w.placement}` : '—'}</dd>
+                  <dt className="text-white/45">Categoría</dt>
+                  <dd className="text-white/80">{w.category || '—'}</dd>
+                  <dt className="text-white/45">Año</dt>
+                  <dd className="text-white/80">{yearFromWonOn(w.won_on) || '—'}</dd>
                 </>
               ) : (
                 <>
-                  <dt className="text-white/45">Circuito</dt>
-                  <dd className="text-white/80">{w.circuit_name || '—'}</dd>
-                  <dt className="text-white/45">Resultado</dt>
-                  <dd><CircuitResultBadge placement={w.placement} /></dd>
+                  <dt className="text-white/45">Nombre</dt>
+                  <dd className="text-white/90 font-medium break-words">{w.title}</dd>
+                  <dt className="text-white/45">Año</dt>
+                  <dd className="text-white/80">{yearFromWonOn(w.won_on) || '—'}</dd>
+                  <dt className="text-white/45">Tipo</dt>
+                  <dd className="text-white/80">
+                    {isNationalTeam ? 'Selección nacional' : 'Torneo de circuito'}
+                  </dd>
+                  {isNationalTeam ? (
+                    <>
+                      <dt className="text-white/45">País</dt>
+                      <dd className="text-white/80 flex items-center gap-1.5">
+                        {w.country_flag_url && (
+                          <img src={w.country_flag_url} alt="" className="w-5 h-3.5 object-cover rounded-sm" />
+                        )}
+                        <span>{w.country_code || '—'}</span>
+                      </dd>
+                      <dt className="text-white/45">Competencia</dt>
+                      <dd className="text-white/80">{w.competition_name || '—'}</dd>
+                      <dt className="text-white/45">Puesto</dt>
+                      <dd className="text-white/80">{w.placement || '—'}</dd>
+                    </>
+                  ) : (
+                    <>
+                      <dt className="text-white/45">Circuito</dt>
+                      <dd className="text-white/80">{w.circuit_name || '—'}</dd>
+                      <dt className="text-white/45">Resultado</dt>
+                      <dd><CircuitResultBadge placement={w.placement} /></dd>
+                    </>
+                  )}
+                  <dt className="text-white/45">Ciudad</dt>
+                  <dd className="text-white/80 break-words">{w.city || '—'}</dd>
+                  <dt className="text-white/45">Categoría</dt>
+                  <dd className="text-white/80">{w.category || '—'}</dd>
                 </>
               )}
-              <dt className="text-white/45">Ciudad</dt>
-              <dd className="text-white/80 break-words">{w.city || '—'}</dd>
-              <dt className="text-white/45">Categoría</dt>
-              <dd className="text-white/80">{w.category || '—'}</dd>
               {!isAdminCreated && (
                 <>
                   <dt className="text-white/45">Archivo</dt>
@@ -231,7 +259,7 @@ export function TournamentWinReviewModal({
               >
                 <label className="label" htmlFor="tournament-win-reason">Motivo del rechazo (lo verá el jugador)</label>
                 <div className="flex flex-wrap gap-1.5">
-                  {REASON_SUGGESTIONS.map((s) => (
+                  {(isPastRanking ? RANKING_REASON_SUGGESTIONS : REASON_SUGGESTIONS).map((s) => (
                     <button
                       key={s}
                       type="button"
@@ -258,7 +286,7 @@ export function TournamentWinReviewModal({
                     className="btn-danger"
                     disabled={trimmed.length < 3 || review.isPending}
                   >
-                    {review.isPending ? 'Guardando…' : 'Rechazar torneo'}
+                    {review.isPending ? 'Guardando…' : `Rechazar ${noun}`}
                   </button>
                 </div>
               </form>
@@ -290,7 +318,9 @@ export function TournamentWinReviewModal({
             )}
             {w.can_approve && !rejecting && (
               <p className="text-[11px] text-white/45 text-right">
-                Al aprobarlo suma a la galería de trofeos del jugador y le llega un aviso.
+                {isPastRanking
+                  ? 'Al aprobarlo se muestra en los rankings pasados del jugador y le llega un aviso.'
+                  : 'Al aprobarlo suma a la galería de trofeos del jugador y le llega un aviso.'}
               </p>
             )}
 
@@ -306,7 +336,7 @@ export function TournamentWinReviewModal({
                     onClick={onDelete}
                     disabled={remove.isPending || review.isPending}
                   >
-                    <IconTrash size={13} /> {remove.isPending ? 'Borrando…' : 'Borrar torneo'}
+                    <IconTrash size={13} /> {remove.isPending ? 'Borrando…' : `Borrar ${noun}`}
                   </button>
                 </div>
               </div>
