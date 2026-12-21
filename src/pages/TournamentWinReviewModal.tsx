@@ -6,6 +6,7 @@ import { IconCheck, IconX } from '@/ui/Icons';
 import { useToast } from '@/ui/Toast';
 import type { TournamentWin } from '@/types';
 import { ModerationBadge, PersonCell, formatDate } from './CoachCell';
+import { yearFromWonOn } from '@/lib/yearFromWonOn';
 import { RankingContextBadge, TournamentWinStatusBadge } from './TournamentWinsPage';
 
 const REASON_SUGGESTIONS = [
@@ -91,7 +92,7 @@ export function TournamentWinReviewModal({
               <dt className="text-white/45">Nombre</dt>
               <dd className="text-white/90 font-medium break-words">{w.title}</dd>
               <dt className="text-white/45">Año</dt>
-              <dd className="text-white/80">{w.won_on || '—'}</dd>
+              <dd className="text-white/80">{yearFromWonOn(w.won_on) || '—'}</dd>
               <dt className="text-white/45">Tipo</dt>
               <dd className="text-white/80">
                 {isNationalTeam ? 'Selección nacional' : 'Torneo de circuito'}

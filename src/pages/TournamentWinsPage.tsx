@@ -5,6 +5,7 @@ import { SegmentedControl, type Segment } from '@/ui/SegmentedControl';
 import { SkeletonRows } from '@/ui/Skeleton';
 import { EmptyState } from '@/ui/EmptyState';
 import type { AthleteRankingContext, TournamentWin, TournamentWinFilter } from '@/types';
+import { yearFromWonOn } from '@/lib/yearFromWonOn';
 import { PersonCell, formatDate } from './CoachCell';
 import { TournamentWinReviewModal } from './TournamentWinReviewModal';
 import { TournamentWinFormModal } from './TournamentWinFormModal';
@@ -54,6 +55,7 @@ function AthleteCell({ athlete }: { athlete: TournamentWin['athlete'] }) {
 
 function TournamentCell({ win }: { win: TournamentWin }) {
   const isNationalTeam = win.entry_type === 'national_team';
+  const year = yearFromWonOn(win.won_on);
   return (
     <div className="flex items-center gap-2.5">
       {win.image_url ? (
@@ -86,8 +88,8 @@ function TournamentCell({ win }: { win: TournamentWin }) {
         )}
         <div className="text-[11px] text-white/45 truncate max-w-[220px]">
           {isNationalTeam
-            ? [win.placement, win.category, win.won_on].filter(Boolean).join(' · ')
-            : [win.category, win.won_on].filter(Boolean).join(' · ') || null}
+            ? [win.placement, win.category, year].filter(Boolean).join(' · ')
+            : [win.category, year].filter(Boolean).join(' · ') || null}
         </div>
       </div>
     </div>
