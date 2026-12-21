@@ -32,10 +32,14 @@ export function TournamentWinStatusBadge({ win }: { win: TournamentWin }) {
 
 export function RankingContextBadge({ context }: { context: AthleteRankingContext | undefined }) {
   if (!context || !context.linked) {
-    return <span className="badge border border-line bg-white/[.04] text-white/45">Sin datos de ranking</span>;
+    return (
+      <span className="badge border border-line bg-white/[.04] text-white/45 whitespace-nowrap truncate max-w-[13rem]">
+        Sin datos de ranking
+      </span>
+    );
   }
   return (
-    <span className="badge border border-line bg-white/[.06] text-white/75">
+    <span className="badge border border-line bg-white/[.06] text-white/75 whitespace-nowrap truncate max-w-[13rem]">
       {context.ranking_type_label || context.board_name || 'Ranking'}
       {context.position != null ? ` · #${context.position}` : ''}
     </span>
@@ -67,6 +71,7 @@ function TournamentCell({ win }: { win: TournamentWin }) {
               <img src={win.country_flag_url} alt="" className="w-5 h-3.5 object-cover rounded-sm shrink-0" />
             )}
             <span className="truncate">{win.competition_name || win.title}</span>
+            <span className="badge border border-line bg-white/[.04] text-white/45 shrink-0">Selección</span>
           </div>
         ) : (
           <div className="truncate max-w-[220px]">{win.circuit_name || win.title}</div>
@@ -108,7 +113,7 @@ export default function TournamentWinsPage() {
             <tr>
               <th className="th">Jugador</th>
               <th className="th">Torneo / Logro</th>
-              <th className="th w-44">Ranking</th>
+              <th className="th w-56">Ranking</th>
               <th className="th w-40">Estado</th>
               <th className="th w-40">Subido</th>
               <th className="th w-28 text-right">Acciones</th>

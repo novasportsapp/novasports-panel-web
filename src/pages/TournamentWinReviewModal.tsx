@@ -4,7 +4,7 @@ import { tournamentWinsApi } from '@/api/endpoints';
 import { Modal } from '@/ui/Modal';
 import { IconCheck, IconX } from '@/ui/Icons';
 import { useToast } from '@/ui/Toast';
-import type { CoachCertification, TournamentWin } from '@/types';
+import type { TournamentWin } from '@/types';
 import { ModerationBadge, PersonCell, formatDate } from './CoachCell';
 import { RankingContextBadge, TournamentWinStatusBadge } from './TournamentWinsPage';
 
@@ -15,12 +15,6 @@ const REASON_SUGGESTIONS = [
   'Contenido no permitido',
   'El circuito o competencia no coincide',
 ];
-
-/** ModerationBadge espera la forma de CoachCertification; TournamentWin comparte
- *  todos sus campos salvo `coach`, así que se completa sin perder tipado. */
-function toModerationCertLike(w: TournamentWin): CoachCertification {
-  return { ...w, coach: null };
-}
 
 export function TournamentWinReviewModal({
   tournamentWin, onClose,
@@ -81,7 +75,7 @@ export function TournamentWinReviewModal({
 
             <div className="flex flex-wrap items-center gap-2">
               <TournamentWinStatusBadge win={w} />
-              <ModerationBadge certification={toModerationCertLike(w)} />
+              <ModerationBadge certification={{ moderation: w.moderation }} />
             </div>
 
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
