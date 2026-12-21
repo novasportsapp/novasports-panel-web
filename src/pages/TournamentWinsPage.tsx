@@ -77,13 +77,18 @@ export function RankingContextBadge({ context }: { context: AthleteRankingContex
         </span>
       ))}
       {hidden.length > 0 && (
-        <span
-          title={hidden.map(rankingText).join('\n')}
-          aria-label={`${hidden.length} ${hidden.length === 1 ? 'ranking más' : 'rankings más'}: ${hidden.map(rankingText).join(', ')}`}
-          className="badge border border-line bg-white/[.04] text-white/55 whitespace-nowrap"
-        >
-          +{hidden.length}
-        </span>
+        <>
+          <span
+            aria-hidden="true"
+            title={hidden.map(rankingText).join('\n')}
+            className="badge border border-line bg-white/[.04] text-white/55 whitespace-nowrap"
+          >
+            +{hidden.length}
+          </span>
+          <span className="sr-only">
+            {`${hidden.length} ${hidden.length === 1 ? 'ranking más' : 'rankings más'}: ${hidden.map(rankingText).join(', ')}`}
+          </span>
+        </>
       )}
     </div>
   );
