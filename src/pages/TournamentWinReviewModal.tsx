@@ -81,6 +81,8 @@ export function TournamentWinReviewModal({
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
               <dt className="text-white/45">Nombre</dt>
               <dd className="text-white/90 font-medium break-words">{w.title}</dd>
+              <dt className="text-white/45">Año</dt>
+              <dd className="text-white/80">{w.won_on || '—'}</dd>
               <dt className="text-white/45">Tipo</dt>
               <dd className="text-white/80">
                 {isNationalTeam ? 'Selección nacional' : 'Torneo de circuito'}
