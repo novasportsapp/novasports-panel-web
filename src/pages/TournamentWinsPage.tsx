@@ -7,6 +7,7 @@ import { EmptyState } from '@/ui/EmptyState';
 import type { AthleteRankingContext, TournamentWin, TournamentWinFilter } from '@/types';
 import { PersonCell, formatDate } from './CoachCell';
 import { TournamentWinReviewModal } from './TournamentWinReviewModal';
+import { TournamentWinFormModal } from './TournamentWinFormModal';
 
 const FILTERS: Segment<TournamentWinFilter>[] = [
   { id: 'pending', label: 'Pendientes' },
@@ -89,6 +90,7 @@ function TournamentCell({ win }: { win: TournamentWin }) {
 export default function TournamentWinsPage() {
   const [filter, setFilter] = useState<TournamentWinFilter>('pending');
   const [selected, setSelected] = useState<TournamentWin | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
 
   const q = useQuery({
     queryKey: ['tournament-wins', filter],
@@ -105,6 +107,11 @@ export default function TournamentWinsPage() {
           onChange={setFilter}
           ariaLabel="Estado del torneo"
         />
+        <div className="flex-1 flex justify-end">
+          <button className="btn-primary" onClick={() => setShowAddModal(true)}>
+            Agregar trofeo
+          </button>
+        </div>
       </div>
 
       <div className="card overflow-hidden">
@@ -163,6 +170,7 @@ export default function TournamentWinsPage() {
       </div>
 
       <TournamentWinReviewModal tournamentWin={selected} onClose={() => setSelected(null)} />
+      <TournamentWinFormModal open={showAddModal} onClose={() => setShowAddModal(false)} />
     </div>
   );
 }
