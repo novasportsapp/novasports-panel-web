@@ -323,7 +323,11 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                 onChange={(e) => setForm((f) => ({ ...f, wonOn: e.target.value }))}
               />
               {!yearOk && (
-                <p className="text-[11px] text-red-300 mt-1">Usa el formato AAAA.</p>
+                <p className="text-[11px] text-red-300 mt-1">
+                  {YEAR_PATTERN.test(form.wonOn.trim())
+                    ? `Año entre ${MIN_YEAR} y ${currentYear()}.`
+                    : 'Usa el formato AAAA.'}
+                </p>
               )}
             </div>
           </div>
@@ -332,7 +336,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
             <button type="button" className="btn" onClick={close}>
               Cancelar
             </button>
-            <button className="btn-primary" disabled={!canSubmit || create.isPending}>
+            <button className="btn-primary" disabled={create.isPending}>
               {create.isPending ? 'Guardando…' : 'Agregar trofeo'}
             </button>
           </div>
