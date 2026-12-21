@@ -518,8 +518,16 @@ export type CoachesPendingCounts = {
 
 export type TournamentWinEntryType = 'circuit' | 'national_team';
 export type TournamentWinFilter = 'pending' | 'approved' | 'rejected' | 'all';
+export type AthleteRankingEntry = {
+  ranking_type: 'national' | 'country_open';
+  ranking_type_label: string;
+  board_name: string | null;
+  position: number | null;
+};
 export type AthleteRankingContext = {
   linked: boolean;
+  /** Todos los rankings del jugador, nacional primero. Opcional: el backend anterior no lo envía. */
+  rankings?: AthleteRankingEntry[];
   ranking_type: 'national' | 'country_open' | null;
   ranking_type_label: string | null;
   board_name: string | null;

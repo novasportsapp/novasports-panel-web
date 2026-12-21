@@ -33,6 +33,19 @@ export function TournamentWinStatusBadge({ win }: { win: TournamentWin }) {
   );
 }
 
+const MAX_VISIBLE_RANKINGS = 2;
+
+type RankingLike = {
+  ranking_type_label?: string | null;
+  board_name?: string | null;
+  position?: number | null;
+};
+
+function rankingText(r: RankingLike): string {
+  const name = r.board_name || r.ranking_type_label || 'Ranking';
+  return r.position != null ? `${name} · #${r.position}` : name;
+}
+
 export function RankingContextBadge({ context }: { context: AthleteRankingContext | undefined }) {
   if (!context || !context.linked) {
     return (
@@ -41,11 +54,30 @@ export function RankingContextBadge({ context }: { context: AthleteRankingContex
       </span>
     );
   }
+  const entries: RankingLike[] =
+    context.rankings && context.rankings.length > 0 ? context.rankings : [context];
+  const visible = entries.slice(0, MAX_VISIBLE_RANKINGS);
+  const hidden = entries.slice(MAX_VISIBLE_RANKINGS);
   return (
-    <span className="badge border border-line bg-white/[.06] text-white/75 whitespace-nowrap truncate max-w-[13rem]">
-      {context.ranking_type_label || context.board_name || 'Ranking'}
-      {context.position != null ? ` · #${context.position}` : ''}
-    </span>
+    <div className="flex flex-wrap items-center gap-1 max-w-[13rem]">
+      {visible.map((r, i) => (
+        <span
+          key={i}
+          title={rankingText(r)}
+          className="badge border border-line bg-white/[.06] text-white/75 whitespace-nowrap truncate max-w-full"
+        >
+          {rankingText(r)}
+        </span>
+      ))}
+      {hidden.length > 0 && (
+        <span
+          title={hidden.map(rankingText).join('\n')}
+          className="badge border border-line bg-white/[.04] text-white/55 whitespace-nowrap"
+        >
+          +{hidden.length}
+        </span>
+      )}
+    </div>
   );
 }
 
