@@ -33,6 +33,22 @@ export function TournamentWinStatusBadge({ win }: { win: TournamentWin }) {
   );
 }
 
+/** Solo circuito: placement null (filas anteriores) o 'Campeón' = campeón. */
+export function CircuitResultBadge({ placement }: { placement: string | null | undefined }) {
+  const runnerUp = placement === 'Subcampeón';
+  return (
+    <span
+      className={`badge border shrink-0 ${
+        runnerUp
+          ? 'border-slate-300/40 bg-slate-300/[.12] text-slate-200'
+          : 'border-nova-gold/40 bg-nova-gold/[.12] text-nova-gold'
+      }`}
+    >
+      {runnerUp ? 'Subcampeón' : 'Campeón'}
+    </span>
+  );
+}
+
 const MAX_VISIBLE_RANKINGS = 2;
 
 type RankingLike = {
@@ -127,6 +143,7 @@ function TournamentCell({ win }: { win: TournamentWin }) {
         ) : (
           <div className="flex items-center gap-1.5 truncate max-w-[220px]">
             <span className="truncate">{win.circuit_name || win.title}</span>
+            <CircuitResultBadge placement={win.placement} />
           </div>
         )}
         {win.created_by_admin && (

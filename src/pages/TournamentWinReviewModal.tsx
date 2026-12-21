@@ -8,7 +8,7 @@ import { useToast } from '@/ui/Toast';
 import type { TournamentWin } from '@/types';
 import { ModerationBadge, PersonCell, formatDate } from './CoachCell';
 import { yearFromWonOn } from '@/lib/yearFromWonOn';
-import { RankingContextBadge, TournamentWinStatusBadge } from './TournamentWinsPage';
+import { CircuitResultBadge, RankingContextBadge, TournamentWinStatusBadge } from './TournamentWinsPage';
 
 const REASON_SUGGESTIONS = [
   'La imagen no se lee bien',
@@ -152,6 +152,8 @@ export function TournamentWinReviewModal({
                 <>
                   <dt className="text-white/45">Circuito</dt>
                   <dd className="text-white/80">{w.circuit_name || '—'}</dd>
+                  <dt className="text-white/45">Resultado</dt>
+                  <dd><CircuitResultBadge placement={w.placement} /></dd>
                 </>
               )}
               <dt className="text-white/45">Categoría</dt>
