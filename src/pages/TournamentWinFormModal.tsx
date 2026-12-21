@@ -58,6 +58,7 @@ function emptyForm() {
     countryCode: 'ECU',
     competitionName: '',
     placement: '',
+    city: '',
   };
 }
 
@@ -104,6 +105,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
           form.entryType === 'national_team'
             ? form.placement.trim()
             : form.circuitResult === 'Subcampeón' ? 'Subcampeón' : undefined,
+        city: form.city.trim() || undefined,
       });
     },
     onSuccess: () => {
@@ -338,6 +340,17 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               </div>
             </>
           )}
+
+          <div>
+            <label className="label">Ciudad (opcional)</label>
+            <input
+              className="input"
+              placeholder="Ej.: Quito"
+              maxLength={60}
+              value={form.city}
+              onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+            />
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>

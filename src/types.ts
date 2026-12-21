@@ -558,6 +558,7 @@ export type TournamentWin = {
   competition_name?: string | null;
   /** Selección: puesto (texto libre). Circuito: `CircuitPlacement` o null (= campeón). */
   placement?: string | null;
+  city?: string | null;
   ranking_context?: AthleteRankingContext;
   created_by_admin?: boolean;
 };
@@ -575,6 +576,7 @@ export type CreateTournamentWinInput = {
   countryCode?: string | undefined;
   competitionName?: string | undefined;
   placement?: string | undefined;
+  city?: string | undefined;
 };
 
 export type Session = {
