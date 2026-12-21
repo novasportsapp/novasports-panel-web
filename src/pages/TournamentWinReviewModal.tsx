@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { tournamentWinsApi } from '@/api/endpoints';
 import { Modal } from '@/ui/Modal';
-import { IconCheck, IconX } from '@/ui/Icons';
+import { IconCheck, IconTrash, IconX } from '@/ui/Icons';
+import { useConfirm } from '@/ui/Confirm';
 import { useToast } from '@/ui/Toast';
 import type { TournamentWin } from '@/types';
 import { ModerationBadge, PersonCell, formatDate } from './CoachCell';
@@ -25,6 +26,7 @@ export function TournamentWinReviewModal({
 }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
 
@@ -43,6 +45,40 @@ export function TournamentWinReviewModal({
     },
     onError: (e) => toast.error(e),
   });
+
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDeleteError(null);
+  }, [tournamentWin?.id]);
+
+  const remove = useMutation({
+    mutationFn: () => tournamentWinsApi.remove(tournamentWin!.id),
+    onSuccess: () => {
+      toast.success('Trofeo borrado');
+      qc.invalidateQueries({ queryKey: ['tournament-wins'] });
+      onClose();
+    },
+    onError: (e) => {
+      setDeleteError(e instanceof Error && e.message ? e.message : 'No se pudo borrar el trofeo. Inténtalo de nuevo.');
+    },
+  });
+
+  const onDelete = async () => {
+    setDeleteError(null);
+    const ok = await confirm({
+      title: 'Borrar trofeo',
+      message: (
+        <>
+          ¿Borrar este trofeo de <strong>{tournamentWin?.athlete?.full_name || 'este jugador'}</strong>?
+          Dejará de verse en su carta y no se puede deshacer.
+        </>
+      ),
+      confirmLabel: 'Borrar',
+      danger: true,
+    });
+    if (ok) remove.mutate();
+  };
 
   const w = tournamentWin;
   const trimmed = reason.trim();
@@ -251,6 +287,24 @@ export function TournamentWinReviewModal({
               <p className="text-[11px] text-white/45 text-right">
                 Al aprobarlo suma a la galería de trofeos del jugador y le llega un aviso.
               </p>
+            )}
+
+            {!rejecting && (
+              <div className="border-t border-line pt-3 space-y-2">
+                {deleteError && (
+                  <p role="alert" className="text-[12px] text-red-200 text-right">{deleteError}</p>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    className="btn-danger"
+                    onClick={onDelete}
+                    disabled={remove.isPending || review.isPending}
+                  >
+                    <IconTrash size={13} /> {remove.isPending ? 'Borrando…' : 'Borrar trofeo'}
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </div>
