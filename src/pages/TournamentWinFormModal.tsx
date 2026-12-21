@@ -37,6 +37,16 @@ const COUNTRY_OPTIONS: { code: string; label: string }[] = [
 
 const CIRCUIT_RESULTS: CircuitPlacement[] = ['Campeón', 'Subcampeón'];
 
+/** Misma lista cerrada que `WIN_CATEGORIES` del backend (obligatoria si se manda categoría en un ranking). */
+const WIN_CATEGORIES = [
+  'Primera', 'Segunda', 'Tercera', 'Cuarta', 'Quinta', 'Sexta', 'Séptima',
+  'Sub-12', 'Sub-14', 'Sub-16', 'Sub-18',
+  'Senior +35', 'Senior +40', 'Senior +45', 'Senior +50', 'Senior +55',
+].flatMap((level) => [`${level} · Hombres`, `${level} · Mujeres`]);
+
+/** Entero de 1 a 9999. */
+const POSITION_PATTERN = /^[1-9]\d{0,3}$/;
+
 const YEAR_PATTERN = /^\d{4}$/;
 /** Mismo límite que usa la app mobile (`TournamentWinsManager.tsx`) para el año de un trofeo. */
 const MIN_YEAR = 1950;
@@ -59,6 +69,8 @@ function emptyForm() {
     competitionName: '',
     placement: '',
     city: '',
+    position: '',
+    rankingCategory: '',
   };
 }
 
@@ -88,9 +100,23 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
     onClose();
   };
 
+  const isRanking = form.entryType === 'year_end_ranking';
+
   const create = useMutation({
     mutationFn: () => {
       const wonOn = form.wonOn.trim() ? `${form.wonOn.trim()}-01-01` : undefined;
+      if (form.entryType === 'year_end_ranking') {
+        const name = form.competitionName.trim();
+        return tournamentWinsApi.create({
+          athleteId: selectedAthlete!.id,
+          title: name, // el backend usa el nombre del ranking como título
+          wonOn,
+          entryType: form.entryType,
+          competitionName: name,
+          placement: form.position.trim(),
+          category: form.rankingCategory || undefined,
+        });
+      }
       return tournamentWinsApi.create({
         athleteId: selectedAthlete!.id,
         title: form.title.trim(),
@@ -109,7 +135,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
       });
     },
     onSuccess: () => {
-      toast.success('Trofeo agregado — revísalo en la pestaña Aprobados');
+      toast.success(`${isRanking ? 'Ranking agregado' : 'Trofeo agregado'} — revísalo en la pestaña Aprobados`);
       qc.invalidateQueries({ queryKey: ['tournament-wins'] });
       close();
     },
@@ -119,19 +145,22 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
   const users = search.data?.users ?? [];
   const corto = q.trim().length > 0 && q.trim().length < 2;
 
-  const titleOk = form.title.trim().length > 0;
+  const titleOk = isRanking || form.title.trim().length > 0;
+  const rankingNameOk = !isRanking || form.competitionName.trim().length > 0;
+  const positionOk = !isRanking || POSITION_PATTERN.test(form.position.trim());
   const circuitOk = form.entryType === 'circuit' ? !!form.circuitName : true;
   const nationalOk = form.entryType === 'national_team'
     ? !!form.countryCode && form.competitionName.trim().length > 0 && form.placement.trim().length > 0
     : true;
   const yearOk = (() => {
     const trimmed = form.wonOn.trim();
-    if (trimmed === '') return true;
+    if (trimmed === '') return !isRanking;
     if (!YEAR_PATTERN.test(trimmed)) return false;
     const year = Number(trimmed);
     return year >= MIN_YEAR && year <= currentYear();
   })();
-  const canSubmit = !!selectedAthlete && titleOk && circuitOk && nationalOk && yearOk;
+  const canSubmit =
+    !!selectedAthlete && titleOk && circuitOk && nationalOk && rankingNameOk && positionOk && yearOk;
 
   return (
     <Modal open={open} onClose={close} title="Agregar trofeo" width="max-w-xl">
@@ -221,19 +250,21 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
             </button>
           </div>
 
-          <div>
-            <label className="label">Título (obligatorio)</label>
-            <input
-              className="input"
-              placeholder="p.ej. Campeón FEPAD 2026"
-              maxLength={80}
-              value={form.title}
-              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-            />
-            {submitAttempted && !titleOk && (
-              <p className="text-[11px] text-red-300 mt-1">Escribe un título.</p>
-            )}
-          </div>
+          {!isRanking && (
+            <div>
+              <label className="label">Título (obligatorio)</label>
+              <input
+                className="input"
+                placeholder="p.ej. Campeón FEPAD 2026"
+                maxLength={80}
+                value={form.title}
+                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+              />
+              {submitAttempted && !titleOk && (
+                <p className="text-[11px] text-red-300 mt-1">Escribe un título.</p>
+              )}
+            </div>
+          )}
 
           <div>
             <label className="label">Tipo de logro</label>
@@ -260,10 +291,51 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               >
                 Selección nacional
               </button>
+              <button
+                type="button"
+                aria-pressed={isRanking}
+                className={`btn !py-1.5 ${isRanking ? '!border-nova-cyan !text-nova-cyan' : ''}`}
+                onClick={() => {
+                  setForm((f) => ({ ...f, entryType: 'year_end_ranking' }));
+                  setSubmitAttempted(false);
+                }}
+              >
+                Ranking pasado
+              </button>
             </div>
           </div>
 
-          {form.entryType === 'circuit' ? (
+          {isRanking ? (
+            <>
+              <div>
+                <label className="label">Nombre del ranking</label>
+                <input
+                  className="input"
+                  placeholder="Ej.: FEPAD"
+                  maxLength={80}
+                  value={form.competitionName}
+                  onChange={(e) => setForm((f) => ({ ...f, competitionName: e.target.value }))}
+                />
+                {submitAttempted && !rankingNameOk && (
+                  <p className="text-[11px] text-red-300 mt-1">Escribe el nombre del ranking.</p>
+                )}
+              </div>
+              <div>
+                <label className="label">Posición final</label>
+                <input
+                  className="input"
+                  placeholder="Ej.: 2"
+                  maxLength={4}
+                  inputMode="numeric"
+                  value={form.position}
+                  onChange={(e) => setForm((f) => ({ ...f, position: e.target.value }))}
+                />
+                {submitAttempted && !positionOk && (
+                  <p className="text-[11px] text-red-300 mt-1">Escribe un número entre 1 y 9999.</p>
+                )}
+              </div>
+            </>
+          ) : form.entryType === 'circuit' ? (
             <>
               <div>
                 <label className="label">Circuito</label>
@@ -341,30 +413,45 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
             </>
           )}
 
-          <div>
-            <label className="label">Ciudad (opcional)</label>
-            <input
-              className="input"
-              placeholder="Ej.: Quito"
-              maxLength={60}
-              value={form.city}
-              onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
-            />
-          </div>
+          {!isRanking && (
+            <div>
+              <label className="label">Ciudad (opcional)</label>
+              <input
+                className="input"
+                placeholder="Ej.: Quito"
+                maxLength={60}
+                value={form.city}
+                onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label">Categoría (opcional)</label>
-              <input
-                className="input"
-                placeholder="p.ej. Primera"
-                maxLength={40}
-                value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-              />
+              {isRanking ? (
+                <select
+                  className="input"
+                  value={form.rankingCategory}
+                  onChange={(e) => setForm((f) => ({ ...f, rankingCategory: e.target.value }))}
+                >
+                  <option value="">Sin categoría</option>
+                  {WIN_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  className="input"
+                  placeholder="p.ej. Primera"
+                  maxLength={40}
+                  value={form.category}
+                  onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                />
+              )}
             </div>
             <div>
-              <label className="label">Año (opcional)</label>
+              <label className="label">{isRanking ? 'Año (obligatorio)' : 'Año (opcional)'}</label>
               <input
                 className="input"
                 placeholder="AAAA"
@@ -375,7 +462,9 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               />
               {(submitAttempted || form.wonOn.trim().length === 4) && !yearOk && (
                 <p className="text-[11px] text-red-300 mt-1">
-                  {YEAR_PATTERN.test(form.wonOn.trim())
+                  {form.wonOn.trim() === ''
+                    ? 'Escribe el año.'
+                    : YEAR_PATTERN.test(form.wonOn.trim())
                     ? `Año entre ${MIN_YEAR} y ${currentYear()}.`
                     : 'Usa el formato AAAA.'}
                 </p>
@@ -388,7 +477,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               Cancelar
             </button>
             <button className="btn-primary" disabled={create.isPending}>
-              {create.isPending ? 'Guardando…' : 'Agregar trofeo'}
+              {create.isPending ? 'Guardando…' : isRanking ? 'Agregar ranking' : 'Agregar trofeo'}
             </button>
           </div>
         </form>
