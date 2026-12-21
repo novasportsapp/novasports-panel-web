@@ -59,7 +59,7 @@ export function CertificationStatusBadge({ certification }: { certification: Coa
   );
 }
 
-export function ModerationBadge({ certification }: { certification: CoachCertification }) {
+export function ModerationBadge({ certification }: { certification: Pick<CoachCertification, 'moderation'> }) {
   const m = certification.moderation;
   return (
     <span className={`badge border ${MODERATION_CLASS[m.status || 'skipped']}`} title="Google Vision">
