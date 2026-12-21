@@ -556,13 +556,13 @@ export type TournamentWin = {
 export type CreateTournamentWinInput = {
   athleteId: string;
   title: string;
-  wonOn?: string | null;
+  wonOn?: string | undefined;
   entryType: TournamentWinEntryType;
-  category?: string | null;
-  circuitName?: string | null;
-  countryCode?: string | null;
-  competitionName?: string | null;
-  placement?: string | null;
+  category?: string | undefined;
+  circuitName?: string | undefined;
+  countryCode?: string | undefined;
+  competitionName?: string | undefined;
+  placement?: string | undefined;
 };
 
 export type Session = {
