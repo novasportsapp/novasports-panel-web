@@ -55,23 +55,24 @@ export function TournamentWinReviewModal({
   const remove = useMutation({
     mutationFn: () => tournamentWinsApi.remove(tournamentWin!.id),
     onSuccess: () => {
-      toast.success('Trofeo borrado');
+      toast.success('Torneo borrado');
       qc.invalidateQueries({ queryKey: ['tournament-wins'] });
       onClose();
     },
     onError: (e) => {
-      setDeleteError(e instanceof Error && e.message ? e.message : 'No se pudo borrar el trofeo. Inténtalo de nuevo.');
+      qc.invalidateQueries({ queryKey: ['tournament-wins'] });
+      setDeleteError(e instanceof Error && e.message ? e.message : 'No se pudo borrar el torneo. Inténtalo de nuevo.');
     },
   });
 
   const onDelete = async () => {
     setDeleteError(null);
     const ok = await confirm({
-      title: 'Borrar trofeo',
+      title: 'Borrar torneo',
       message: (
         <>
-          ¿Borrar este trofeo de <strong>{tournamentWin?.athlete?.full_name || 'este jugador'}</strong>?
-          Dejará de verse en su carta y no se puede deshacer.
+          ¿Borrar este torneo de <strong>{tournamentWin?.athlete?.full_name || 'este jugador'}</strong>?
+          Se borrará de su perfil y no se puede deshacer.
         </>
       ),
       confirmLabel: 'Borrar',
@@ -267,7 +268,7 @@ export function TournamentWinReviewModal({
                   <button
                     className="btn-danger"
                     onClick={() => setRejecting(true)}
-                    disabled={review.isPending}
+                    disabled={review.isPending || remove.isPending}
                   >
                     <IconX size={13} /> Rechazar
                   </button>
@@ -276,7 +277,7 @@ export function TournamentWinReviewModal({
                   <button
                     className="btn-primary"
                     onClick={() => review.mutate({ action: 'approve' })}
-                    disabled={review.isPending}
+                    disabled={review.isPending || remove.isPending}
                   >
                     <IconCheck size={13} /> {review.isPending ? 'Guardando…' : 'Aprobar'}
                   </button>
@@ -292,16 +293,16 @@ export function TournamentWinReviewModal({
             {!rejecting && (
               <div className="border-t border-line pt-3 space-y-2">
                 {deleteError && (
-                  <p role="alert" className="text-[12px] text-red-200 text-right">{deleteError}</p>
+                  <p role="alert" className="text-[12px] text-red-200">{deleteError}</p>
                 )}
-                <div className="flex justify-end">
+                <div className="flex justify-start">
                   <button
                     type="button"
-                    className="btn-danger"
+                    className="inline-flex items-center gap-1.5 text-[12px] text-red-300 hover:text-red-200 hover:underline disabled:opacity-50 disabled:no-underline"
                     onClick={onDelete}
                     disabled={remove.isPending || review.isPending}
                   >
-                    <IconTrash size={13} /> {remove.isPending ? 'Borrando…' : 'Borrar trofeo'}
+                    <IconTrash size={13} /> {remove.isPending ? 'Borrando…' : 'Borrar torneo'}
                   </button>
                 </div>
               </div>
