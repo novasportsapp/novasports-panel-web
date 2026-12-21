@@ -239,6 +239,9 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                   </button>
                 ))}
               </div>
+              {!circuitOk && (
+                <p className="text-[11px] text-red-300 mt-1">Elige un circuito.</p>
+              )}
             </div>
           ) : (
             <>
@@ -272,6 +275,9 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                   onChange={(e) => setForm((f) => ({ ...f, placement: e.target.value }))}
                 />
               </div>
+              {!nationalOk && (
+                <p className="text-[11px] text-red-300 mt-1">Completa país, competencia y puesto.</p>
+              )}
             </>
           )}
 
