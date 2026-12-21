@@ -217,7 +217,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
             <input
               className="input"
               placeholder="p.ej. Campeón FEPAD 2026"
-              maxLength={200}
+              maxLength={80}
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
             />
