@@ -321,6 +321,11 @@ export const tournamentWinsApi = {
       method: 'POST',
       body,
     }),
+  remove: (id: string) =>
+    apiRequest<{ deleted: boolean; id: string }>(
+      `/admin/tournament-wins/${id}`,
+      { method: 'DELETE' },
+    ),
 };
 
 // ---------- links ----------
