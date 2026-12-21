@@ -153,8 +153,8 @@ function TournamentCell({ win }: { win: TournamentWin }) {
         )}
         <div className="text-[11px] text-white/45 truncate max-w-[220px]">
           {isNationalTeam
-            ? [win.placement, win.category, year].filter(Boolean).join(' · ')
-            : [win.category, year].filter(Boolean).join(' · ') || null}
+            ? [win.placement, win.category, win.city, year].filter(Boolean).join(' · ')
+            : [win.category, win.city, year].filter(Boolean).join(' · ') || null}
         </div>
       </div>
     </div>

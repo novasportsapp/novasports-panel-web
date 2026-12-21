@@ -156,6 +156,8 @@ export function TournamentWinReviewModal({
                   <dd><CircuitResultBadge placement={w.placement} /></dd>
                 </>
               )}
+              <dt className="text-white/45">Ciudad</dt>
+              <dd className="text-white/80 break-words">{w.city || '—'}</dd>
               <dt className="text-white/45">Categoría</dt>
               <dd className="text-white/80">{w.category || '—'}</dd>
               {!isAdminCreated && (
