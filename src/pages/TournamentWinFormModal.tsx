@@ -44,8 +44,14 @@ const WIN_CATEGORIES = [
   'Senior +35', 'Senior +40', 'Senior +45', 'Senior +50', 'Senior +55',
 ].flatMap((level) => [`${level} · Hombres`, `${level} · Mujeres`]);
 
-/** Los rankings pasados solo admiten el top 5 (misma regla que el backend). */
+/** Los rankings pasados solo admiten el top 5, salvo Premier Padel (misma regla que el backend). */
 const RANKING_POSITIONS = ['1', '2', '3', '4', '5'];
+/** Entero de 1 a 9999: ranking mundial de Premier Padel. */
+const PREMIER_POSITION_PATTERN = /^[1-9]\d{0,3}$/;
+
+function isPremierPadel(name: string): boolean {
+  return name.replace(/\s+/g, ' ').trim().toLowerCase() === 'premier padel';
+}
 
 const YEAR_PATTERN = /^\d{4}$/;
 /** Mismo límite que usa la app mobile (`TournamentWinsManager.tsx`) para el año de un trofeo. */
@@ -147,7 +153,10 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
 
   const titleOk = isRanking || form.title.trim().length > 0;
   const rankingNameOk = !isRanking || form.competitionName.trim().length > 0;
-  const positionOk = !isRanking || RANKING_POSITIONS.includes(form.position);
+  const isPremier = isPremierPadel(form.competitionName);
+  const positionOk =
+    !isRanking ||
+    (isPremier ? PREMIER_POSITION_PATTERN.test(form.position) : RANKING_POSITIONS.includes(form.position));
   const circuitOk = form.entryType === 'circuit' ? !!form.circuitName : true;
   const nationalOk = form.entryType === 'national_team'
     ? !!form.countryCode && form.competitionName.trim().length > 0 && form.placement.trim().length > 0
@@ -314,7 +323,14 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                   placeholder="Ej.: FEPAD"
                   maxLength={80}
                   value={form.competitionName}
-                  onChange={(e) => setForm((f) => ({ ...f, competitionName: e.target.value }))}
+                  onChange={(e) => {
+                    const name = e.target.value;
+                    setForm((f) => ({
+                      ...f,
+                      competitionName: name,
+                      position: isPremierPadel(name) || RANKING_POSITIONS.includes(f.position) ? f.position : '',
+                    }));
+                  }}
                 />
                 {submitAttempted && !rankingNameOk && (
                   <p className="text-[11px] text-red-300 mt-1">Escribe el nombre del ranking.</p>
@@ -322,20 +338,37 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               </div>
               <div>
                 <label className="label">Posición final</label>
-                <select
-                  className="input"
-                  value={form.position}
-                  onChange={(e) => setForm((f) => ({ ...f, position: e.target.value }))}
-                >
-                  <option value="">Elige la posición</option>
-                  {RANKING_POSITIONS.map((p) => (
-                    <option key={p} value={p}>#{p}</option>
-                  ))}
-                </select>
-                {submitAttempted && !positionOk ? (
-                  <p className="text-[11px] text-red-300 mt-1">Indica la posición final.</p>
+                {isPremier ? (
+                  <input
+                    className="input"
+                    placeholder="Ej.: 204"
+                    maxLength={4}
+                    inputMode="numeric"
+                    value={form.position}
+                    onChange={(e) => setForm((f) => ({ ...f, position: e.target.value.trim() }))}
+                  />
                 ) : (
-                  <p className="text-[11px] text-white/40 mt-1">Solo puedes registrar del puesto 1 al 5.</p>
+                  <select
+                    className="input"
+                    value={form.position}
+                    onChange={(e) => setForm((f) => ({ ...f, position: e.target.value }))}
+                  >
+                    <option value="">Elige la posición</option>
+                    {RANKING_POSITIONS.map((p) => (
+                      <option key={p} value={p}>#{p}</option>
+                    ))}
+                  </select>
+                )}
+                {submitAttempted && !positionOk ? (
+                  <p className="text-[11px] text-red-300 mt-1">
+                    {isPremier ? 'Escribe un número entre 1 y 9999.' : 'Indica la posición final.'}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-white/40 mt-1">
+                    {isPremier
+                      ? 'Premier Padel admite del puesto 1 al 9999.'
+                      : 'Solo puedes registrar del puesto 1 al 5 (salvo Premier Padel).'}
+                  </p>
                 )}
               </div>
             </>
