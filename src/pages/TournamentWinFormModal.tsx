@@ -44,8 +44,8 @@ const WIN_CATEGORIES = [
   'Senior +35', 'Senior +40', 'Senior +45', 'Senior +50', 'Senior +55',
 ].flatMap((level) => [`${level} · Hombres`, `${level} · Mujeres`]);
 
-/** Entero de 1 a 9999. */
-const POSITION_PATTERN = /^[1-9]\d{0,3}$/;
+/** Los rankings pasados solo admiten el top 5 (misma regla que el backend). */
+const RANKING_POSITIONS = ['1', '2', '3', '4', '5'];
 
 const YEAR_PATTERN = /^\d{4}$/;
 /** Mismo límite que usa la app mobile (`TournamentWinsManager.tsx`) para el año de un trofeo. */
@@ -113,7 +113,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
           wonOn,
           entryType: form.entryType,
           competitionName: name,
-          placement: form.position.trim(),
+          placement: form.position,
           category: form.rankingCategory || undefined,
         });
       }
@@ -147,7 +147,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
 
   const titleOk = isRanking || form.title.trim().length > 0;
   const rankingNameOk = !isRanking || form.competitionName.trim().length > 0;
-  const positionOk = !isRanking || POSITION_PATTERN.test(form.position.trim());
+  const positionOk = !isRanking || RANKING_POSITIONS.includes(form.position);
   const circuitOk = form.entryType === 'circuit' ? !!form.circuitName : true;
   const nationalOk = form.entryType === 'national_team'
     ? !!form.countryCode && form.competitionName.trim().length > 0 && form.placement.trim().length > 0
@@ -322,16 +322,20 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               </div>
               <div>
                 <label className="label">Posición final</label>
-                <input
+                <select
                   className="input"
-                  placeholder="Ej.: 2"
-                  maxLength={4}
-                  inputMode="numeric"
                   value={form.position}
                   onChange={(e) => setForm((f) => ({ ...f, position: e.target.value }))}
-                />
-                {submitAttempted && !positionOk && (
-                  <p className="text-[11px] text-red-300 mt-1">Escribe un número entre 1 y 9999.</p>
+                >
+                  <option value="">Elige la posición</option>
+                  {RANKING_POSITIONS.map((p) => (
+                    <option key={p} value={p}>#{p}</option>
+                  ))}
+                </select>
+                {submitAttempted && !positionOk ? (
+                  <p className="text-[11px] text-red-300 mt-1">Indica la posición final.</p>
+                ) : (
+                  <p className="text-[11px] text-white/40 mt-1">Solo puedes registrar del puesto 1 al 5.</p>
                 )}
               </div>
             </>
