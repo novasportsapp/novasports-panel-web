@@ -310,7 +310,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                   setSubmitAttempted(false);
                 }}
               >
-                Ranking pasado
+                Ranking histórico
               </button>
             </div>
           </div>

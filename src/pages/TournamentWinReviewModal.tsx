@@ -101,7 +101,7 @@ export function TournamentWinReviewModal({
     <Modal
       open={!!w}
       onClose={onClose}
-      title={w ? `${isPastRanking ? 'Ranking pasado' : 'Torneo'} — ${w.athlete?.full_name || 'Usuario'}` : ''}
+      title={w ? `${isPastRanking ? 'Ranking histórico' : 'Torneo'} — ${w.athlete?.full_name || 'Usuario'}` : ''}
       width="max-w-4xl"
     >
       {w && (
@@ -140,7 +140,7 @@ export function TournamentWinReviewModal({
               {isPastRanking ? (
                 <>
                   <dt className="text-white/45">Tipo</dt>
-                  <dd className="text-white/80">Ranking pasado</dd>
+                  <dd className="text-white/80">Ranking histórico</dd>
                   <dt className="text-white/45">Ranking</dt>
                   <dd className="text-white/90 font-medium break-words">{w.competition_name || w.title}</dd>
                   <dt className="text-white/45">Posición final</dt>
@@ -319,7 +319,7 @@ export function TournamentWinReviewModal({
             {w.can_approve && !rejecting && (
               <p className="text-[11px] text-white/45 text-right">
                 {isPastRanking
-                  ? 'Al aprobarlo se muestra en los rankings pasados del jugador y le llega un aviso.'
+                  ? 'Al aprobarlo se muestra en los rankings históricos del jugador y le llega un aviso.'
                   : 'Al aprobarlo suma a la galería de trofeos del jugador y le llega un aviso.'}
               </p>
             )}

@@ -141,7 +141,7 @@ function PastRankingCell({ win }: { win: TournamentWin }) {
     <div className="min-w-0">
       <div className="flex items-center gap-1.5 max-w-[220px]">
         <span className="truncate">{win.competition_name || win.title}</span>
-        <span className="badge border border-line bg-white/[.04] text-white/45 shrink-0">Ranking pasado</span>
+        <span className="badge border border-line bg-white/[.04] text-white/45 shrink-0">Ranking histórico</span>
       </div>
       {win.created_by_admin && (
         <span className="badge border border-line bg-white/[.04] text-white/45 mt-0.5 inline-block">
