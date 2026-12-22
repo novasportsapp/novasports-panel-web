@@ -50,7 +50,8 @@ const RANKING_POSITIONS = ['1', '2', '3', '4', '5'];
 const PREMIER_POSITION_PATTERN = /^[1-9]\d{0,3}$/;
 
 function isPremierPadel(name: string): boolean {
-  return name.replace(/\s+/g, ' ').trim().toLowerCase() === 'premier padel';
+  const plain = name.normalize('NFD').replace(/\p{Diacritic}/gu, '');
+  return plain.replace(/\s+/g, ' ').trim().toLowerCase() === 'premier padel';
 }
 
 const YEAR_PATTERN = /^\d{4}$/;
