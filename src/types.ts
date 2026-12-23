@@ -565,6 +565,19 @@ export type TournamentWin = {
   created_by_admin?: boolean;
 };
 
+/** PATCH de un trofeo agregado por el equipo: `null` borra el campo, lo omitido se conserva. */
+export type UpdateTournamentWinInput = {
+  entryType: TournamentWinEntryType;
+  title?: string;
+  wonOn?: string | null;
+  category?: string | null;
+  circuitName?: string;
+  countryCode?: string;
+  competitionName?: string;
+  placement?: string;
+  city?: string | null;
+};
+
 /** Resultado de un torneo de circuito (va en `placement`; null = campeón). */
 export type CircuitPlacement = 'Campeón' | 'Subcampeón';
 

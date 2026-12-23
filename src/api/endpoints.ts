@@ -5,7 +5,7 @@ import type {
   ReportRow, ReportsMeta, ReportStatus, ReportsQueue,
   CoachTestimonial, TestimonialFilter, CoachCertification, CertificationFilter,
   CoachesPendingCounts, ImportMode, ImportSummary,
-  TournamentWin, TournamentWinFilter, CreateTournamentWinInput,
+  TournamentWin, TournamentWinFilter, CreateTournamentWinInput, UpdateTournamentWinInput,
   PillarSeedState, PillarSeedPatchBody,
   NovaLeaderboardResult, AdminAchievement, AdminEvaluation,
   ContextOvrState,
@@ -319,6 +319,11 @@ export const tournamentWinsApi = {
   create: (body: CreateTournamentWinInput) =>
     apiRequest<{ tournament_win: TournamentWin }>('/admin/tournament-wins', {
       method: 'POST',
+      body,
+    }),
+  update: (id: string, body: UpdateTournamentWinInput) =>
+    apiRequest<{ tournament_win: TournamentWin }>(`/admin/tournament-wins/${id}`, {
+      method: 'PATCH',
       body,
     }),
   remove: (id: string) =>
