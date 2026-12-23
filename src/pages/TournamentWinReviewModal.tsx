@@ -26,10 +26,11 @@ const RANKING_REASON_SUGGESTIONS = [
 ];
 
 export function TournamentWinReviewModal({
-  tournamentWin, onClose,
+  tournamentWin, onClose, onEdit,
 }: {
   tournamentWin: TournamentWin | null;
   onClose: () => void;
+  onEdit: (win: TournamentWin) => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -329,7 +330,7 @@ export function TournamentWinReviewModal({
                 {deleteError && (
                   <p role="alert" className="text-[12px] text-red-200">{deleteError}</p>
                 )}
-                <div className="flex justify-start">
+                <div className="flex items-center justify-between gap-3">
                   <button
                     type="button"
                     className="inline-flex items-center gap-1.5 text-[12px] text-red-300 hover:text-red-200 hover:underline disabled:opacity-50 disabled:no-underline"
@@ -338,6 +339,16 @@ export function TournamentWinReviewModal({
                   >
                     <IconTrash size={13} /> {remove.isPending ? 'Borrando…' : `Borrar ${noun}`}
                   </button>
+                  {isAdminCreated && (
+                    <button
+                      type="button"
+                      className="btn !py-1 !px-2.5 text-[12px]"
+                      onClick={() => onEdit(w)}
+                      disabled={remove.isPending}
+                    >
+                      Editar
+                    </button>
+                  )}
                 </div>
               </div>
             )}

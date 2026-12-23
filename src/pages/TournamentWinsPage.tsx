@@ -201,6 +201,7 @@ export default function TournamentWinsPage() {
   const [filter, setFilter] = useState<TournamentWinFilter>('pending');
   const [selected, setSelected] = useState<TournamentWin | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editing, setEditing] = useState<TournamentWin | null>(null);
 
   const q = useQuery({
     queryKey: ['tournament-wins', filter],
@@ -279,7 +280,17 @@ export default function TournamentWinsPage() {
         </table>
       </div>
 
-      <TournamentWinReviewModal tournamentWin={selected} onClose={() => setSelected(null)} />
+      <TournamentWinReviewModal
+        tournamentWin={selected}
+        onClose={() => setSelected(null)}
+        onEdit={(win) => {
+          setSelected(null);
+          setEditing(win);
+        }}
+      />
+      {editing && (
+        <TournamentWinFormModal key={editing.id} open editing={editing} onClose={() => setEditing(null)} />
+      )}
       <TournamentWinFormModal open={showAddModal} onClose={() => setShowAddModal(false)} />
     </div>
   );

@@ -5,7 +5,8 @@ import { Avatar } from '@/ui/Avatar';
 import { EmptyState } from '@/ui/EmptyState';
 import { usersApi, tournamentWinsApi } from '@/api/endpoints';
 import { useToast } from '@/ui/Toast';
-import type { CircuitPlacement, TournamentWinEntryType, UserRow } from '@/types';
+import { yearFromWonOn } from '@/lib/yearFromWonOn';
+import type { CircuitPlacement, TournamentWin, TournamentWinEntryType, UserRow } from '@/types';
 
 /** Mismos 5 valores cerrados que `WIN_CIRCUIT_NAMES` del backend (ver `tournamentWins.ts`). */
 const CIRCUIT_NAMES = ['FEPAD', 'Padel Plus', 'Quito Padel Tour', 'Padel Xperience', 'Be Padel'];
@@ -81,12 +82,47 @@ function emptyForm() {
   };
 }
 
-export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Estado del formulario precargado con un registro que ya existe. */
+function formFromWin(win: TournamentWin): ReturnType<typeof emptyForm> {
+  const base = emptyForm();
+  const entryType = win.entry_type ?? 'circuit';
+  const shared = { ...base, entryType, wonOn: yearFromWonOn(win.won_on) ?? '' };
+  if (entryType === 'year_end_ranking') {
+    return {
+      ...shared,
+      competitionName: win.competition_name ?? win.title,
+      position: win.placement ?? '',
+      rankingCategory: win.category ?? '',
+    };
+  }
+  return {
+    ...shared,
+    title: win.title,
+    category: win.category ?? '',
+    city: win.city ?? '',
+    circuitName: win.circuit_name ?? null,
+    circuitResult: win.placement === 'Subcampeón' ? 'Subcampeón' : 'Campeón',
+    countryCode: win.country_code ?? base.countryCode,
+    competitionName: win.competition_name ?? '',
+    placement: entryType === 'national_team' ? win.placement ?? '' : '',
+  };
+}
+
+/** Sin `editing` da de alta; con `editing` guarda cambios sobre ese registro (se monta con `key`). */
+export function TournamentWinFormModal({
+  open, onClose, editing,
+}: {
+  open: boolean;
+  onClose: () => void;
+  editing?: TournamentWin;
+}) {
   const qc = useQueryClient();
   const toast = useToast();
   const [q, setQ] = useState('');
-  const [selectedAthlete, setSelectedAthlete] = useState<SelectedAthlete | null>(null);
-  const [form, setForm] = useState(emptyForm());
+  const [selectedAthlete, setSelectedAthlete] = useState<SelectedAthlete | null>(() =>
+    editing ? { id: editing.athlete?.id ?? '', full_name: editing.athlete?.full_name ?? null } : null,
+  );
+  const [form, setForm] = useState(() => (editing ? formFromWin(editing) : emptyForm()));
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const search = useQuery({
@@ -108,6 +144,49 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
   };
 
   const isRanking = form.entryType === 'year_end_ranking';
+
+  const update = useMutation({
+    mutationFn: () => {
+      const year = form.wonOn.trim();
+      // Si el año no cambió no se manda, para conservar la fecha exacta guardada.
+      const wonOn =
+        year === (yearFromWonOn(editing!.won_on) ?? '') ? undefined : year ? `${year}-01-01` : null;
+      const entryType = form.entryType;
+      if (entryType === 'year_end_ranking') {
+        return tournamentWinsApi.update(editing!.id, {
+          entryType,
+          wonOn,
+          competitionName: form.competitionName.trim(),
+          placement: form.position.trim(),
+          category: form.rankingCategory || null,
+        });
+      }
+      const common = {
+        entryType,
+        wonOn,
+        title: form.title.trim(),
+        category: form.category.trim() || null,
+        city: form.city.trim() || null,
+      };
+      return tournamentWinsApi.update(
+        editing!.id,
+        entryType === 'national_team'
+          ? {
+              ...common,
+              countryCode: form.countryCode,
+              competitionName: form.competitionName.trim(),
+              placement: form.placement.trim(),
+            }
+          : { ...common, circuitName: form.circuitName ?? undefined, placement: form.circuitResult },
+      );
+    },
+    onSuccess: () => {
+      toast.success('Cambios guardados');
+      qc.invalidateQueries({ queryKey: ['tournament-wins'] });
+      close();
+    },
+    onError: (e) => toast.error(e),
+  });
 
   const create = useMutation({
     mutationFn: () => {
@@ -169,11 +248,17 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
     const year = Number(trimmed);
     return year >= MIN_YEAR && year <= currentYear();
   })();
+  const saving = create.isPending || update.isPending;
   const canSubmit =
     !!selectedAthlete && titleOk && circuitOk && nationalOk && rankingNameOk && positionOk && yearOk;
 
   return (
-    <Modal open={open} onClose={close} title="Agregar trofeo" width="max-w-xl">
+    <Modal
+      open={open}
+      onClose={close}
+      title={editing ? (isRanking ? 'Editar ranking' : 'Editar torneo') : 'Agregar trofeo'}
+      width="max-w-xl"
+    >
       {!selectedAthlete ? (
         <div className="space-y-3">
           <p className="text-[13px] text-white/55">
@@ -238,7 +323,9 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
           onSubmit={(e) => {
             e.preventDefault();
             setSubmitAttempted(true);
-            if (canSubmit && !create.isPending) create.mutate();
+            if (!canSubmit || saving) return;
+            if (editing) update.mutate();
+            else create.mutate();
           }}
         >
           <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[.06] bg-white/[.02] px-3 py-2.5">
@@ -248,16 +335,18 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
                 {selectedAthlete.full_name || '(sin nombre)'}
               </div>
             </div>
-            <button
-              type="button"
-              className="btn !py-1 !px-2.5 text-[12px] shrink-0"
-              onClick={() => {
-                setSelectedAthlete(null);
-                setSubmitAttempted(false);
-              }}
-            >
-              Cambiar jugador
-            </button>
+            {!editing && (
+              <button
+                type="button"
+                className="btn !py-1 !px-2.5 text-[12px] shrink-0"
+                onClick={() => {
+                  setSelectedAthlete(null);
+                  setSubmitAttempted(false);
+                }}
+              >
+                Cambiar jugador
+              </button>
+            )}
           </div>
 
           {!isRanking && (
@@ -278,7 +367,7 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
 
           <div>
             <label className="label">Tipo de logro</label>
-            <div className="flex gap-2">
+            <fieldset className="flex gap-2 disabled:opacity-60" disabled={!!editing}>
               <button
                 type="button"
                 aria-pressed={form.entryType === 'circuit'}
@@ -312,7 +401,12 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
               >
                 Ranking histórico
               </button>
-            </div>
+            </fieldset>
+            {editing && (
+              <p className="text-[11px] text-white/40 mt-1">
+                El tipo no se puede cambiar: borra el registro y créalo de nuevo.
+              </p>
+            )}
           </div>
 
           {isRanking ? (
@@ -514,8 +608,8 @@ export function TournamentWinFormModal({ open, onClose }: { open: boolean; onClo
             <button type="button" className="btn" onClick={close}>
               Cancelar
             </button>
-            <button className="btn-primary" disabled={create.isPending}>
-              {create.isPending ? 'Guardando…' : isRanking ? 'Agregar ranking' : 'Agregar trofeo'}
+            <button className="btn-primary" disabled={saving}>
+              {saving ? 'Guardando…' : editing ? 'Guardar cambios' : isRanking ? 'Agregar ranking' : 'Agregar trofeo'}
             </button>
           </div>
         </form>
