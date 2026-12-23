@@ -7,6 +7,8 @@ import { UserOvrModal } from './UserOvrModal';
 import { UserAchievementsModal } from './UserAchievementsModal';
 import { UserEvaluationsModal } from './UserEvaluationsModal';
 import { UserPillarSeedModal } from './UserPillarSeedModal';
+import { DeleteUserModal, type DeleteUserTarget } from './DeleteUserModal';
+import { useAuth } from '@/auth/AuthContext';
 import { useToast } from '@/ui/Toast';
 import { SkeletonRows } from '@/ui/Skeleton';
 import { EmptyState } from '@/ui/EmptyState';
@@ -43,6 +45,9 @@ export function UsersPage() {
   const [pillarUser, setPillarUser] = useState<UserRow | null>(null);
   const [logrosUser, setLogrosUser] = useState<UserRow | null>(null);
   const [pruebasUser, setPruebasUser] = useState<UserRow | null>(null);
+  const [deleteUser, setDeleteUser] = useState<DeleteUserTarget | null>(null);
+  // Solo el super admin puede borrar cuentas; el backend lo exige igual.
+  const canDelete = !!useAuth().admin?.is_super_admin;
   const qc = useQueryClient();
   const toast = useToast();
 
@@ -268,6 +273,26 @@ export function UsersPage() {
                         Pilares
                       </button>
                     )}
+                    {canDelete && (
+                      <button
+                        className="btn-ghost !px-2 !py-1 !text-red-300 hover:!text-red-200"
+                        onClick={() => setDeleteUser({
+                          id: u.id,
+                          name: u.full_name || u.email || 'Usuario',
+                          email: u.email || '',
+                        })}
+                        disabled={u.account_status === 'deleted' || !u.email}
+                        title={
+                          u.account_status === 'deleted'
+                            ? DELETED_HINT
+                            : !u.email
+                              ? 'La cuenta no tiene correo'
+                              : 'Eliminar la cuenta para siempre'
+                        }
+                      >
+                        Eliminar
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -319,6 +344,10 @@ export function UsersPage() {
       <UserEvaluationsModal
         user={pruebasUser}
         onClose={() => setPruebasUser(null)}
+      />
+      <DeleteUserModal
+        target={deleteUser}
+        onClose={() => setDeleteUser(null)}
       />
     </div>
   );

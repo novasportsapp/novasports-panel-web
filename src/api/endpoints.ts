@@ -226,6 +226,12 @@ export const usersApi = {
       `/admin/users/${userId}/evaluations/${evaluationId}`,
       { method: 'DELETE' }
     ),
+  /** Solo super admin. Borra la cuenta para siempre (mismo flujo que la app). */
+  deleteUser: (userId: string, confirmEmail: string) =>
+    apiRequest<{ deleted: true; user_id: string }>(
+      `/admin/users/${userId}`,
+      { method: 'DELETE', body: { confirm_email: confirmEmail } }
+    ),
   patchAchievement: (userId: string, key: string, granted: boolean) =>
     apiRequest<{ achievements: AdminAchievement[] }>(
       `/admin/users/${userId}/achievements/${encodeURIComponent(key)}`,
