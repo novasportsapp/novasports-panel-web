@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@/ui/Modal';
 import { Avatar } from '@/ui/Avatar';
@@ -124,6 +124,12 @@ export function TournamentWinFormModal({
   );
   const [form, setForm] = useState(() => (editing ? formFromWin(editing) : emptyForm()));
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Al quitar el jugador vuelve el buscador: el foco va ahí. Al abrir lo pone Modal (data-autofocus).
+  useEffect(() => {
+    if (!selectedAthlete) searchRef.current?.focus();
+  }, [selectedAthlete]);
 
   const search = useQuery({
     queryKey: ['link-athlete-search', q],
@@ -270,6 +276,7 @@ export function TournamentWinFormModal({
             placeholder="Nombre o email del jugador…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            ref={searchRef}
             data-autofocus
           />
 
