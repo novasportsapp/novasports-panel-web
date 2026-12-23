@@ -39,24 +39,41 @@ export function DeleteUserModal({
   const toast = useToast();
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [blurred, setBlurred] = useState(false);
+  // Borrado hecho, pero sigue en Auth: el aviso se queda en el modal hasta "Entendido".
+  const [authPending, setAuthPending] = useState(false);
   const mismatchId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const okRef = useRef<HTMLButtonElement>(null);
   // Evita el doble toque antes de que react-query marque isPending.
   const sending = useRef(false);
 
   useEffect(() => {
     setTyped('');
     setError(null);
+    setBlurred(false);
+    setAuthPending(false);
     sending.current = false;
   }, [target]);
+
+  // El input que tenía el foco desaparece al mostrar el aviso: el foco pasa a "Entendido".
+  useEffect(() => {
+    if (authPending) okRef.current?.focus();
+  }, [authPending]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['users'] });
 
   const mutate = useMutation({
+    // Sin red no se deja en cola: un borrado no puede ejecutarse solo cuando vuelva la conexión.
+    networkMode: 'always',
     mutationFn: (t: DeleteUserTarget) => usersApi.deleteUser(t.id, typed.trim()),
     onSuccess: async (data, t) => {
       await refresh();
       toast.success(`Cuenta eliminada: ${t.email}`);
-      if (data.auth_deleted === false) toast.push('info', AUTH_PENDING);
+      if (data.auth_deleted === false) {
+        setAuthPending(true);
+        return;
+      }
       onClose();
     },
     onError: async (e) => {
@@ -77,13 +94,17 @@ export function DeleteUserModal({
 
   const email = target?.email ?? '';
   const matches = !!email && normalize(typed) === normalize(email);
-  const showMismatch = !!email && !matches && typed.trim().length >= email.trim().length;
+  const showMismatch =
+    !!email && !matches && !!typed.trim() && (blurred || typed.trim().length >= email.trim().length);
   const busy = mutate.isPending;
 
   const submit = () => {
     if (!target || !matches || sending.current) return;
     sending.current = true;
     setError(null);
+    // El input queda readOnly (no disabled) y con el foco: si no, cae a body y con
+    // Tab se llega a los botones del fondo mientras se borra.
+    inputRef.current?.focus();
     mutate.mutate(target);
   };
 
@@ -92,6 +113,16 @@ export function DeleteUserModal({
 
   return (
     <Modal open={!!target} onClose={close} closeDisabled={busy} title="Eliminar cuenta">
+      {authPending ? (
+        <div className="space-y-4">
+          <p className="text-[13px] text-amber-200" role="alert">{AUTH_PENDING}</p>
+          <div className="flex justify-end">
+            <button ref={okRef} type="button" className="btn-primary" onClick={onClose}>
+              Entendido
+            </button>
+          </div>
+        </div>
+      ) : (
       <form
         className="space-y-4"
         noValidate
@@ -103,8 +134,8 @@ export function DeleteUserModal({
         </div>
 
         <p className="text-[13px] text-white/70">
-          La cuenta se borrará para siempre. Lo que comparte con otras personas (pruebas, partidos
-          y clases pasadas) se conserva con su nombre abreviado y sin foto. Si es coach, se cancelan
+          La cuenta se borrará para siempre. En lo que comparte con otras personas (pruebas,
+          partidos y clases pasadas), queda su nombre abreviado y sin foto. Si es coach, se cancelan
           sus clases futuras y se avisa a los inscritos; si es jugador, se avisa a sus coaches.
           No se puede deshacer.
         </p>
@@ -117,12 +148,14 @@ export function DeleteUserModal({
             id="delete-user-email"
             className="input"
             type="email"
-            autoFocus
+            ref={inputRef}
+            data-autofocus
             autoComplete="off"
             spellCheck={false}
             value={typed}
-            onChange={(e) => { setTyped(e.target.value); setError(null); }}
-            disabled={busy}
+            onChange={(e) => { setTyped(e.target.value); setError(null); setBlurred(false); }}
+            onBlur={() => setBlurred(true)}
+            readOnly={busy}
             aria-invalid={showMismatch || undefined}
             aria-describedby={showMismatch ? mismatchId : undefined}
           />
@@ -153,6 +186,7 @@ export function DeleteUserModal({
           </button>
         </div>
       </form>
+      )}
     </Modal>
   );
 }

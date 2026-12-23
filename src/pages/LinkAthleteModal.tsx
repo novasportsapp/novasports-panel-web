@@ -92,7 +92,7 @@ export function LinkAthleteModal({
           placeholder="Nombre o email del jugador…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          autoFocus
+          data-autofocus
         />
 
         {corto && (

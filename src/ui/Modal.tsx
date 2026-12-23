@@ -31,7 +31,11 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg', clos
     if (!open) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const panel = panelRef.current;
-    if (panel && !panel.contains(document.activeElement)) panel.focus();
+    // `data-autofocus` en vez de `autoFocus`: si el hijo se enfocara al montarse,
+    // `opener` quedaría en él y no en el botón que abrió el modal.
+    if (panel && !panel.contains(document.activeElement)) {
+      (panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel).focus();
+    }
     return () => {
       if (opener && opener.isConnected) opener.focus();
     };
@@ -73,7 +77,8 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg', clos
         ref={panelRef}
         tabIndex={-1}
         onKeyDown={trapFocus}
-        className={`overlay-surface relative w-full ${width} card p-5 flex flex-col max-h-[calc(100vh-2rem)] outline-none`}
+        className={`overlay-surface relative w-full ${width} card p-5 flex flex-col max-h-[calc(100vh-2rem)]`}
+        style={{ outline: 'none' }}
       >
         <div className="flex items-center justify-between mb-4 shrink-0">
           <h2 id={titleId} className="text-[17px] font-semibold" style={{ letterSpacing: '-0.02em' }}>
