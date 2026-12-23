@@ -256,7 +256,7 @@ export function TournamentWinFormModal({
     <Modal
       open={open}
       onClose={close}
-      title={editing ? (isRanking ? 'Editar ranking' : 'Editar torneo') : 'Agregar trofeo'}
+      title={editing ? (isRanking ? 'Editar ranking' : 'Editar trofeo') : 'Agregar trofeo'}
       width="max-w-xl"
     >
       {!selectedAthlete ? (

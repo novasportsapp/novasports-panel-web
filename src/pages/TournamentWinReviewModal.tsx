@@ -344,7 +344,7 @@ export function TournamentWinReviewModal({
                       type="button"
                       className="btn !py-1 !px-2.5 text-[12px]"
                       onClick={() => onEdit(w)}
-                      disabled={remove.isPending}
+                      disabled={remove.isPending || review.isPending}
                     >
                       Editar
                     </button>
