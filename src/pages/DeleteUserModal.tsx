@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@/ui/Modal';
 import { useToast } from '@/ui/Toast';
 import { usersApi } from '@/api/endpoints';
+import { ApiError } from '@/api/client';
 
 export type DeleteUserTarget = {
   id: string;
@@ -10,8 +11,17 @@ export type DeleteUserTarget = {
   email: string;
 };
 
-function sameEmail(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Código del backend cuando la cuenta ya estaba eliminada (409). */
+const ALREADY_DELETED_CODE = 'ACCOUNT_ALREADY_DELETED';
+
+const NETWORK_ERROR =
+  'No pudimos confirmar si la cuenta se eliminó. Revisa tu conexión y la lista de usuarios antes de volver a intentarlo.';
+
+const AUTH_PENDING =
+  'La cuenta se eliminó, pero quedó a medias: su acceso sigue activo. Termínalo desde Almacenamiento con «Limpiar».';
+
+function normalize(email: string): string {
+  return email.trim().toLowerCase();
 }
 
 /**
@@ -29,6 +39,7 @@ export function DeleteUserModal({
   const toast = useToast();
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const mismatchId = useId();
   // Evita el doble toque antes de que react-query marque isPending.
   const sending = useRef(false);
 
@@ -38,62 +49,86 @@ export function DeleteUserModal({
     sending.current = false;
   }, [target]);
 
+  const refresh = () => qc.invalidateQueries({ queryKey: ['users'] });
+
   const mutate = useMutation({
-    mutationFn: () => usersApi.deleteUser(target!.id, typed.trim()),
-    onSuccess: () => {
-      toast.success('Cuenta eliminada');
-      qc.invalidateQueries({ queryKey: ['users'] });
+    mutationFn: (t: DeleteUserTarget) => usersApi.deleteUser(t.id, typed.trim()),
+    onSuccess: async (data, t) => {
+      await refresh();
+      toast.success(`Cuenta eliminada: ${t.email}`);
+      if (data.auth_deleted === false) toast.push('info', AUTH_PENDING);
       onClose();
     },
-    onError: (e) => setError(e instanceof Error ? e.message : String(e)),
+    onError: async (e) => {
+      // Aunque falle, la cuenta pudo cambiar: la lista se refresca siempre.
+      const refreshing = refresh();
+      if (e instanceof ApiError && e.code === ALREADY_DELETED_CODE) {
+        await refreshing;
+        toast.push('info', 'Esta cuenta ya estaba eliminada');
+        onClose();
+        return;
+      }
+      // Sin respuesta del backend (red, o un proxy sin JSON: code UNKNOWN) no sabemos si se borró.
+      const fromBackend = e instanceof ApiError && e.code !== 'UNKNOWN';
+      setError(fromBackend ? e.message : NETWORK_ERROR);
+    },
     onSettled: () => { sending.current = false; },
   });
 
-  const matches = !!target && !!target.email && sameEmail(typed, target.email);
+  const email = target?.email ?? '';
+  const matches = !!email && normalize(typed) === normalize(email);
+  const showMismatch = !!email && !matches && typed.trim().length >= email.trim().length;
   const busy = mutate.isPending;
 
   const submit = () => {
     if (!target || !matches || sending.current) return;
     sending.current = true;
     setError(null);
-    mutate.mutate();
+    mutate.mutate(target);
   };
 
   // No se cierra mientras se está borrando.
   const close = () => { if (!busy) onClose(); };
 
   return (
-    <Modal open={!!target} onClose={close} title="Eliminar cuenta">
+    <Modal open={!!target} onClose={close} closeDisabled={busy} title="Eliminar cuenta">
       <form
         className="space-y-4"
+        noValidate
         onSubmit={(e) => { e.preventDefault(); submit(); }}
       >
         <div className="rounded-md border border-line bg-night-800 px-3 py-2">
           <div className="text-sm font-medium">{target?.name}</div>
-          <div className="text-[12px] text-white/60 break-all">{target?.email}</div>
+          <div className="text-sm text-white break-all">{email}</div>
         </div>
 
         <p className="text-[13px] text-white/70">
-          La cuenta se borra para siempre. Lo que comparte con otras personas (tests, partidos,
-          clases) se conserva anonimizado, se cancelan sus eventos y se avisa a sus coaches.
+          La cuenta se borrará para siempre. Lo que comparte con otras personas (pruebas, partidos
+          y clases pasadas) se conserva con su nombre abreviado y sin foto. Si es coach, se cancelan
+          sus clases futuras y se avisa a los inscritos; si es jugador, se avisa a sus coaches.
           No se puede deshacer.
         </p>
 
         <div>
-          <label className="label" htmlFor="delete-user-email">
+          <label className="label !text-white/70" htmlFor="delete-user-email">
             Escribe el correo de la cuenta para confirmar
           </label>
           <input
             id="delete-user-email"
             className="input"
             type="email"
+            autoFocus
             autoComplete="off"
             spellCheck={false}
-            placeholder={target?.email}
             value={typed}
             onChange={(e) => { setTyped(e.target.value); setError(null); }}
             disabled={busy}
+            aria-invalid={showMismatch || undefined}
+            aria-describedby={showMismatch ? mismatchId : undefined}
           />
+          {showMismatch && (
+            <p id={mismatchId} className="text-[12px] text-red-300 mt-1">El correo no coincide.</p>
+          )}
         </div>
 
         {error && (
@@ -103,6 +138,7 @@ export function DeleteUserModal({
         <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={close} disabled={busy}>Cancelar</button>
           <button
+            type="submit"
             className="btn-danger"
             disabled={!matches || busy}
             aria-busy={busy}

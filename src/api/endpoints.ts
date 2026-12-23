@@ -228,7 +228,7 @@ export const usersApi = {
     ),
   /** Solo super admin. Borra la cuenta para siempre (mismo flujo que la app). */
   deleteUser: (userId: string, confirmEmail: string) =>
-    apiRequest<{ deleted: true; user_id: string }>(
+    apiRequest<{ deleted: true; user_id: string; auth_deleted: boolean; resumed: boolean }>(
       `/admin/users/${userId}`,
       { method: 'DELETE', body: { confirm_email: confirmEmail } }
     ),

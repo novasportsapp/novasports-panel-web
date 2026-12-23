@@ -128,7 +128,7 @@ export function UsersPage() {
         </div>
       </div>
 
-      <div className="card overflow-hidden">
+      <div className="card overflow-x-auto">
         <table className="w-full">
           <thead className="bg-white/[.02]">
             <tr>
@@ -274,24 +274,26 @@ export function UsersPage() {
                       </button>
                     )}
                     {canDelete && (
-                      <button
-                        className="btn-ghost !px-2 !py-1 !text-red-300 hover:!text-red-200"
-                        onClick={() => setDeleteUser({
-                          id: u.id,
-                          name: u.full_name || u.email || 'Usuario',
-                          email: u.email || '',
-                        })}
-                        disabled={u.account_status === 'deleted' || !u.email}
-                        title={
-                          u.account_status === 'deleted'
-                            ? DELETED_HINT
-                            : !u.email
-                              ? 'La cuenta no tiene correo'
-                              : 'Eliminar la cuenta para siempre'
-                        }
-                      >
-                        Eliminar
-                      </button>
+                      <span className="ml-2 pl-3 border-l border-line">
+                        <button
+                          className="btn-ghost !px-2 !py-1 !text-red-300 hover:!text-red-200"
+                          onClick={() => setDeleteUser({
+                            id: u.id,
+                            name: u.full_name || u.email || 'Usuario',
+                            email: u.email || '',
+                          })}
+                          disabled={u.account_status === 'deleted' || !u.email}
+                          title={
+                            u.account_status === 'deleted'
+                              ? 'Esta cuenta ya está eliminada'
+                              : !u.email
+                                ? 'La cuenta no tiene correo'
+                                : 'Eliminar la cuenta para siempre'
+                          }
+                        >
+                          Eliminar
+                        </button>
+                      </span>
                     )}
                   </div>
                 </td>
