@@ -28,13 +28,12 @@ export function useRankingNovaConfig() {
   });
 }
 
-/** Ajuste de FEPAD y castigo de temporada, con los valores de siempre mientras carga. */
+/** Castigo de la temporada anterior, con el valor de siempre mientras carga. */
 export function useRankingNovaRules() {
   const cfg = useRankingNovaConfig().data;
-  // Desde la 158 el ajuste por circuito es 0: la diferencia de FEPAD está en la fórmula.
-  const fepad = cfg?.circuits.find((c) => c.family_label === 'FEPAD')?.ovr_adjust ?? 0;
+
   const penalty = cfg?.previous_season_penalty ?? 2;
-  return { fepad, penalty };
+  return { penalty };
 }
 
 /** −1, +1 o 0, con el signo menos tipográfico. */
@@ -44,7 +43,7 @@ export function signed(n: number): string {
   return '0';
 }
 
-/** Acepta "+1", "-1" y el "−" tipográfico. */
+/** Un entero; acepta "+1", "-1" y el "−" tipográfico. */
 function intOrNull(raw: string): number | null {
   const t = raw.trim().replace(/[−–]/g, '-');
   if (!/^[+-]?\d+$/.test(t)) return null;
@@ -54,9 +53,8 @@ function intOrNull(raw: string): number | null {
 type Saved = { config: RankingNovaConfig; ranking_nova_recalculated: boolean };
 
 /**
- * Circuitos (puntos que suma o resta, temporada actual, si cuenta), castigo de
- * la temporada anterior. Cada cambio recalcula
- * el Ranking NOVA en el servidor.
+ * Circuitos (temporada actual, si cuenta) y castigo de la temporada anterior.
+ * Cada cambio recalcula el Ranking NOVA en el servidor.
  */
 export function RankingNovaConfigSection() {
   const qc = useQueryClient();
@@ -72,7 +70,6 @@ export function RankingNovaConfigSection() {
     else toast.push('info', `Guardado, pero no se pudo recalcular. Presiona Recalcular. Antes: ${before}.`);
   };
 
-  const fepad = query.data?.circuits.find((c) => c.family_label === 'FEPAD');
 
   return (
     <section id="configuracion" className="space-y-3 scroll-mt-20">
@@ -100,9 +97,9 @@ export function RankingNovaConfigSection() {
               <thead className="bg-white/[.02]">
                 <tr>
                   <th className="th">Circuito</th>
-                  <th className="th w-56">Temporada actual</th>
+                  <th className="th sm:w-56">Temporada actual</th>
                   <th className="th w-24">Cuenta en el ranking</th>
-                  <th className="th w-28 text-right"><span className="sr-only">Guardar</span></th>
+                  <th className="th w-28 text-right hidden sm:table-cell"><span className="sr-only">Guardar</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -119,10 +116,8 @@ export function RankingNovaConfigSection() {
 
           <MissingSeasons circuits={query.data.circuits} />
 
-          {/* Los topes por puesto de Sub y Seniors ya no existen: esos OVR salen de la
-              misma fórmula que usa la app (migración 157). */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <PenaltyCard value={query.data.previous_season_penalty} fepad={fepad?.ovr_adjust ?? 0} onSaved={onSaved} />
+            <PenaltyCard value={query.data.previous_season_penalty} onSaved={onSaved} />
           </div>
         </>
       )}
@@ -140,22 +135,16 @@ function CircuitRow({
   const confirm = useConfirm();
   const { penalty } = useRankingNovaRules();
   const sending = useRef(false);
-  const [adjust, setAdjust] = useState(String(circuit.ovr_adjust));
   const [season, setSeason] = useState(circuit.current_season == null ? '' : String(circuit.current_season));
   const [active, setActive] = useState(circuit.is_active);
 
   useEffect(() => {
-    setAdjust(String(circuit.ovr_adjust));
     setSeason(circuit.current_season == null ? '' : String(circuit.current_season));
     setActive(circuit.is_active);
   }, [circuit]);
 
-  // El ajuste por circuito ya no se edita (158): se manda tal cual está.
-  void setAdjust;
-  const adjustN = intOrNull(adjust);
-  const adjustBad = false;
   const seasonN = season === '' ? null : Number(season);
-  const dirty = adjustN !== circuit.ovr_adjust || seasonN !== circuit.current_season || active !== circuit.is_active;
+  const dirty = seasonN !== circuit.current_season || active !== circuit.is_active;
 
   const known = circuit.seasons.map((s) => s.season);
   const next = (known.length ? Math.max(...known) : new Date().getFullYear()) + 1;
@@ -168,15 +157,13 @@ function CircuitRow({
     v == null ? `la más reciente${circuit.current_season == null && circuit.effective_season ? ` (${circuit.effective_season})` : ''}` : String(v);
 
   const before = [
-    adjustN !== circuit.ovr_adjust ? `puntos ${signed(circuit.ovr_adjust)}` : null,
     seasonN !== circuit.current_season ? `temporada ${seasonText(circuit.current_season)}` : null,
     active !== circuit.is_active ? (circuit.is_active ? 'contaba en el ranking' : 'no contaba en el ranking') : null,
   ].filter(Boolean).join(', ');
 
   const save = useMutation({
     mutationFn: () => {
-      const body: Partial<{ ovr_adjust: number; current_season: number | null; is_active: boolean }> = {};
-      if (adjustN !== circuit.ovr_adjust) body.ovr_adjust = adjustN!;
+      const body: Partial<{ current_season: number | null; is_active: boolean }> = {};
       if (seasonN !== circuit.current_season) body.current_season = seasonN;
       if (active !== circuit.is_active) body.is_active = active;
       return rankingNovaApi.updateCircuit(circuit.family_label, body);
@@ -188,7 +175,7 @@ function CircuitRow({
   });
 
   const submit = async () => {
-    if (!dirty || adjustBad || sending.current || save.isPending) return;
+    if (!dirty || sending.current || save.isPending) return;
     if (!active && circuit.is_active) {
       const ok = await confirm({
         title: `¿Sacar ${name} del Ranking NOVA?`,
@@ -221,6 +208,19 @@ function CircuitRow({
     save.mutate();
   };
 
+  // A 360 px la última columna queda fuera de la vista: ahí Guardar va debajo del nombre.
+  const saveButton = (
+    <button
+      type="button"
+      className="btn !py-1.5"
+      aria-label={`Guardar ${name}`}
+      aria-disabled={!dirty || save.isPending}
+      onClick={() => void submit()}
+    >
+      {save.isPending ? 'Guardando…' : 'Guardar'}
+    </button>
+  );
+
   return (
     <tr className="hover:bg-white/[.02]">
       <td className="td">
@@ -230,6 +230,7 @@ function CircuitRow({
             ? circuit.seasons.map((s) => `${s.season} (${s.boards} ${s.boards === 1 ? 'ranking' : 'rankings'})`).join(' · ')
             : 'Sin rankings activos'}
         </div>
+        <div className="sm:hidden mt-2">{saveButton}</div>
       </td>
       <td className="td">
         <select
@@ -251,17 +252,7 @@ function CircuitRow({
           onChange={(e) => setActive(e.target.checked)}
         />
       </td>
-      <td className="td text-right">
-        <button
-          type="button"
-          className="btn !py-1.5"
-          aria-label={`Guardar ${name}`}
-          aria-disabled={!dirty || adjustBad || save.isPending}
-          onClick={() => void submit()}
-        >
-          {save.isPending ? 'Guardando…' : 'Guardar'}
-        </button>
-      </td>
+      <td className="td text-right hidden sm:table-cell">{saveButton}</td>
     </tr>
   );
 }
@@ -292,10 +283,9 @@ function MissingSeasons({ circuits }: { circuits: RankingNovaCircuitConfig[] }) 
 }
 
 function PenaltyCard({
-  value, fepad, onSaved,
+  value, onSaved,
 }: {
   value: number;
-  fepad: number;
   onSaved: (r: Saved, before: string) => void;
 }) {
   const toast = useToast();
@@ -345,7 +335,7 @@ function PenaltyCard({
       <p id="nova-penalty-help" className={'text-[11px] ' + (bad ? 'text-amber-300' : 'text-white/60')}>
         {bad
           ? 'Un número entero entre 0 y 20.'
-          : `Se resta a los resultados de la temporada anterior, en open y en Sub y Seniors.${fepad ? ` El ${signed(fepad)} de FEPAD se suma.` : ''}`}
+          : 'Se resta a los resultados de la temporada anterior, en open y en Sub y Seniors.'}
       </p>
     </form>
   );

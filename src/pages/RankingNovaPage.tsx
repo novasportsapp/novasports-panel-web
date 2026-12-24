@@ -150,7 +150,7 @@ export function RankingNovaPage() {
     if (document.querySelector('[role="dialog"]')) return;
     (ovrButtons.current.get(ovrFocus) ?? tableRef.current)?.focus();
   }, [ovrFocus, ovrEditing]);
-  const { fepad, penalty } = useRankingNovaRules();
+  const { penalty } = useRankingNovaRules();
 
   const isAge = tab === 'sub' || tab === 'seniors';
 
@@ -327,11 +327,9 @@ export function RankingNovaPage() {
           <h1 className="display">Ranking NOVA</h1>
           <p className="text-[13px] text-white/60 mt-2 max-w-2xl">
             Todos los jugadores de FEPAD, Padel+, Be Padel, QPT 2030 y Xperience, tengan o no la app.
-            El OVR estimado es el mejor que logran en los rankings open (
-            {fepad !== 0 && <>en FEPAD vale {Math.abs(fepad)} {Math.abs(fepad) === 1 ? 'punto' : 'puntos'} {fepad < 0 ? 'menos' : 'más'}; </>}
-            la temporada anterior, {penalty} menos). Cada jugador tiene dos OVR, como en la app: el open (Hombres
-            y Mujeres) y el de su categoría (Sub y Seniors), que sale de su puesto con la misma fórmula que usa la
-            app, con las mismas reglas de FEPAD y temporada anterior. Tus cambios se mantienen al recalcular.
+            Cada jugador tiene dos OVR, como en la app: el open (Hombres y Mujeres), el mejor que logra en los rankings
+            open, y el de su categoría (Sub y Seniors), según su puesto. Los dos salen con la misma fórmula que usa la
+            app (el #1 de FEPAD es 87 y el de un circuito, 88); la temporada anterior, {penalty} menos. Tus cambios se mantienen al recalcular.
           </p>
           <div className="flex flex-wrap gap-4 mt-2 text-[12.5px]">
             <a href="#posibles-repetidos" className="text-nova-cyan hover:underline">

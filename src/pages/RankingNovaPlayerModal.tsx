@@ -157,6 +157,30 @@ export function RankingNovaPlayerModal({
     if (player) setForm(formFrom(player));
   }, [player]);
 
+  // El Modal pone el foco al abrir, antes de que llegue el jugador. Cuando llega
+  // por primera vez, el foco va al campo que corresponde (el de categoría si se
+  // abrió desde Sub / Seniors; si no, el open), solo si sigue dentro del modal
+  // y no está ya en un campo.
+  const focusedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!target) focusedFor.current = null;
+  }, [target]);
+  useEffect(() => {
+    if (!player || focusedFor.current === player.id) return;
+    const id = player.id;
+    const raf = requestAnimationFrame(() => {
+      focusedFor.current = id;
+      const field = ovrRef.current;
+      const dialog = field?.closest<HTMLElement>('[role="dialog"]');
+      if (!field || !dialog) return;
+      const active = document.activeElement;
+      const inDialog = active === dialog || (!!active && dialog.contains(active));
+      const onField = active instanceof HTMLInputElement || active instanceof HTMLSelectElement || active instanceof HTMLTextAreaElement;
+      if (inDialog && !onField) field.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [player]);
+
   useEffect(() => {
     if (!target) {
       setForm(null);
@@ -605,8 +629,8 @@ export function RankingNovaPlayerModal({
               </table>
             </div>
             <p className="text-[11px] text-white/60 mt-1">
-              El OVR de cada fila sale de la fórmula de la app (el #1 de FEPAD es 87 y el de un circuito, 88) e incluye la temporada anterior ({signed(-penalty)}).
-              Los de Sub y Seniors salen de la misma fórmula que usa la app, con las mismas reglas. Las filas atenuadas no cuentan para el OVR.
+              El OVR de cada fila, open o de Sub y Seniors, sale de la fórmula de la app (el #1 de FEPAD es 87 y el de un
+              circuito, 88) e incluye la temporada anterior ({signed(-penalty)}). Las filas atenuadas no cuentan para el OVR.
             </p>
           </div>
 
