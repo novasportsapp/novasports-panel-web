@@ -44,6 +44,7 @@ export type RankingNovaTarget = {
   id: string; name: string; ctx?: 'open' | 'category';
   /** Si es la fila visible de una cuenta repetida: el nombre de la otra (ver DeleteTarget). */
   sharedName?: string | null;
+  sharedHidden?: boolean | null;
 };
 
 const NETWORK = { networkMode: 'always' as const };
@@ -125,7 +126,7 @@ export function ovrError(raw: string): string | null {
   return null;
 }
 
-type RemoveTarget = { id: string; name: string; app: boolean; sharedName?: string | null };
+type RemoveTarget = { id: string; name: string; app: boolean; sharedName?: string | null; sharedHidden?: boolean | null };
 
 export function RankingNovaPlayerModal({
   target, onClose, onDelete, onRestore,
@@ -291,6 +292,7 @@ export function RankingNovaPlayerModal({
     app: !!player?.app,
     // Fila visible de una cuenta repetida (lo sabe la tabla): al borrarla se mostrará la otra.
     sharedName: target?.sharedName,
+    sharedHidden: target?.sharedHidden,
   };
   const busy = save.isPending || clear.isPending || split.isPending || reactivate.isPending || unmark.isPending;
   const patch = player && form ? diff(player, form) : {};
@@ -919,12 +921,13 @@ function MergeWithOther({
             <li key={p.id} className="flex items-center justify-between gap-2 text-[12.5px]">
               <div className="min-w-0">
                 <div className="truncate">
-                  {p.name || '—'}
-                  {p.hidden && <span className="ml-1.5 text-[11px] text-amber-300/90">borrado</span>}{' '}
+                  {p.name || '—'}{' '}
                   <span className="text-white/60">· OVR {formatOvr(p.ovr)}{p.category_label ? ` · ${p.category_label}` : ''}</span>
                 </div>
-                <div className="text-[11px] text-white/60 truncate">
-                  {p.ranking_names.join(' · ')}{!p.season_active ? ' · inactivo' : ''}
+                {/* «borrado» al principio y sin recortar: se ve aunque el nombre sea largo. */}
+                <div className="flex min-w-0 text-[11px] text-white/60">
+                  {p.hidden && <span className="shrink-0 text-amber-300/90">borrado&nbsp;·&nbsp;</span>}
+                  <span className="truncate">{p.ranking_names.join(' · ')}{!p.season_active ? ' · inactivo' : ''}</span>
                 </div>
               </div>
               <button

@@ -1,7 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
-/** Acción del toast (por ejemplo «Deshacer»). Ctrl+Z / Cmd+Z la ejecuta, fuera de un campo de texto. */
-type ToastAction = { label: string; onClick: () => void };
+/**
+ * Acción del toast (por ejemplo «Deshacer»). Con `shortcutPath`, Ctrl+Z / Cmd+Z
+ * la ejecuta mientras el toast se ve, solo en esa página, sin diálogos abiertos
+ * y fuera de un campo de texto.
+ */
+type ToastAction = { label: string; onClick: () => void; shortcutPath?: string };
+
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const SHORTCUT_LABEL = IS_MAC ? '⌘Z' : 'Ctrl+Z';
+
+/** Campos donde Ctrl+Z es el deshacer de texto del navegador (casillas y selects no). */
+function isTextField(el: Element | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+  if (el.tagName !== 'INPUT') return false;
+  const type = (el as HTMLInputElement).type;
+  return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'].includes(type);
+}
 type Toast = { id: number; kind: 'info' | 'success' | 'error'; text: string; action?: ToastAction };
 type Ctx = {
   toasts: Toast[];
@@ -16,6 +32,14 @@ const ToastCtx = createContext<Ctx | undefined>(undefined);
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const box = useRef<HTMLDivElement>(null);
+  const [boxHeight, setBoxHeight] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setBoxHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const dismiss = useCallback((id: number) => setToasts(t => t.filter(x => x.id !== id)), []);
   const push = useCallback((kind: Toast['kind'], text: string, action?: ToastAction) => {
     const id = Date.now() + Math.random();
@@ -29,14 +53,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setTimeout(close, action ? 10000 : 4200);
   }, [dismiss]);
 
-  // Ctrl+Z / Cmd+Z = la acción del último toast que tenga una (sin recorrer la página con Tab).
-  const latest = [...toasts].reverse().find(t => t.action);
+  // Ctrl+Z / Cmd+Z = la acción del último toast que tenga atajo (sin recorrer la página con Tab).
+  const latest = [...toasts].reverse().find(t => t.action?.shortcutPath);
   useEffect(() => {
     if (!latest) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
-      const el = e.target as HTMLElement | null;
-      if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
+      if (!window.location.pathname.startsWith(latest.action!.shortcutPath!)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (isTextField(e.target as Element | null)) return;
       e.preventDefault();
       dismiss(latest.id);
       latest.action!.onClick();
@@ -53,8 +78,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastCtx.Provider value={{ toasts, push, error, success }}>
       {children}
-      {/* En el celular: con margen a los dos lados, y un espacio al final de la página para que no tape la última fila. */}
-      {toasts.length > 0 && <div aria-hidden className="h-28 sm:hidden" />}
+      {/* En el celular: con margen a los dos lados, y al final de la página un espacio del alto de los toasts para que no tapen lo último. */}
+      {toasts.length > 0 && <div aria-hidden className="sm:hidden" style={{ height: boxHeight + 28 }} />}
       <div
         ref={box}
         className="fixed bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 flex flex-col gap-2 sm:max-w-sm"
@@ -77,15 +102,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             }
           >
             {t.action ? (
-              <div className="flex items-center gap-3">
+              // En el celular, el botón debajo del texto (sin el atajo: no hay teclado).
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <span className="min-w-0">{t.text}</span>
                 <button
                   type="button"
                   className="shrink-0 rounded-md border border-current/30 px-2 py-0.5 text-[12.5px] font-semibold hover:bg-white/10"
-                  aria-keyshortcuts="Control+Z Meta+Z"
+                  aria-keyshortcuts={t.action.shortcutPath ? 'Control+Z Meta+Z' : undefined}
                   onClick={() => { dismiss(t.id); t.action!.onClick(); }}
                 >
-                  {t.action.label} <span className="font-normal opacity-75">(Ctrl+Z)</span>
+                  {t.action.label}
+                  {t.action.shortcutPath && <span className="hidden sm:inline font-normal opacity-75"> ({SHORTCUT_LABEL})</span>}
                 </button>
               </div>
             ) : t.text}

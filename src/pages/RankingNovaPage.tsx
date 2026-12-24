@@ -86,11 +86,27 @@ function VerificationBadge({ status }: { status: RankingNovaEntry['status'] }) {
   );
 }
 
-/** Fila visible de una cuenta repetida: el nombre de la otra fila (que pasa a mostrarse si se borra esta). */
-function sharedNameOf(e: RankingNovaEntry): string | null | undefined {
-  if (e.app_duplicate || e.hidden) return undefined;
-  if (e.app_shared?.length) return e.app_shared[0].name;
-  return e.app_shared_with?.length ? null : undefined;
+/**
+ * Fila visible de una cuenta repetida: el nombre de la otra fila (que pasa a
+ * mostrarse si se borra esta) y si esa otra ya está borrada. app_shared incluye
+ * a los borrados y no lo dice; solo se sabe si la otra fila está en la página
+ * (con «Mostrar borrados y duplicados»). Si no está, sharedHidden = null.
+ */
+function sharedOf(e: RankingNovaEntry, page: RankingNovaEntry[]): Pick<DeleteTarget, 'sharedName' | 'sharedHidden'> {
+  if (e.app_duplicate || e.hidden) return {};
+  const other = e.app_shared?.[0] ?? (e.app_shared_with?.length ? { id: e.app_shared_with[0], name: null } : null);
+  if (!other) return {};
+  const row = page.find((x) => x.player_id === other.id);
+  return { sharedName: other.name ?? row?.display_name ?? null, sharedHidden: row ? row.hidden : null };
+}
+
+/** Lo que agrega el toast de borrar cuando era la fila visible de una cuenta repetida. */
+function sharedNotice(v: DeleteTarget): string {
+  if (v.sharedName === undefined || v.sharedHidden === true) return '';
+  const who = v.sharedName || 'otro jugador';
+  return v.sharedHidden === false
+    ? `. Se mostrará la otra fila de la misma cuenta (${who})`
+    : `. Si la otra fila de la misma cuenta (${who}) no está borrada, pasará a mostrarse`;
 }
 
 function Circuits({ list }: { list: string[] }) {
@@ -138,7 +154,12 @@ function useStepBackWhenEmpty(
  * `sharedName`: si es la fila visible de una cuenta repetida, el nombre de la
  * otra fila de esa cuenta (al borrar esta, pasa a mostrarse la otra).
  */
-type DeleteTarget = { id: string; name: string; app: boolean; sharedName?: string | null };
+type DeleteTarget = {
+  id: string; name: string; app: boolean;
+  sharedName?: string | null;
+  /** true = la otra fila ya está borrada · false = está visible · null = no se sabe. */
+  sharedHidden?: boolean | null;
+};
 
 export function RankingNovaPage() {
   const [tab, setTab] = useState<Tab>('male');
@@ -226,20 +247,23 @@ export function RankingNovaPage() {
   // Borrar = quitarlo del Ranking NOVA (se puede restaurar). No toca los
   // rankings oficiales ni la cuenta de la app.
   const removal = useMutation({
-    mutationFn: (v: DeleteTarget & { restore: boolean }) =>
+    mutationFn: (v: DeleteTarget & { restore: boolean; focusRow?: boolean }) =>
       v.restore ? rankingNovaApi.restore(v.id) : rankingNovaApi.remove(v.id),
     onSuccess: async (_r, v) => {
       if (v.restore) toast.success(`${v.name} volvió al Ranking NOVA`);
       else toast.push('success', `${v.name} ya no está en el Ranking NOVA${
-        v.sharedName !== undefined ? `. Se mostrará la otra fila de la misma cuenta (${v.sharedName || 'otro jugador'})` : ''
+        sharedNotice(v)
       }`, {
         label: 'Deshacer',
-        onClick: () => removal.mutate({ ...v, restore: true }),
+        // Después de deshacer, el foco vuelve a la fila restaurada.
+        onClick: () => removal.mutate({ ...v, restore: true, focusRow: true }),
+        shortcutPath: '/ranking-nova',
       });
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
       // Espera la lista nueva: el foco va a una fila que ya está en pantalla.
       await qc.invalidateQueries({ queryKey: ['ranking-nova'] });
+      if (v.restore && v.focusRow) focusAfterDelete(v.id, undefined);
     },
     onError: (e) => {
       toast.error(e);
@@ -690,7 +714,7 @@ export function RankingNovaPage() {
                           className="btn-ghost !px-2 !py-1"
                           data-row-edit={e.player_id}
                           aria-label={`Editar a ${name}`}
-                          onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e), sharedName: sharedNameOf(e) })}
+                          onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e), ...sharedOf(e, entries) })}
                         >
                           <IconEdit size={14} /> <span aria-hidden className="hidden sm:inline">Editar</span>
                         </button>
@@ -702,7 +726,7 @@ export function RankingNovaPage() {
                             aria-disabled={removal.isPending}
                             onClick={() => restorePlayer({ id: e.player_id, name, app: e.linked_in_app })}
                           >
-                            <IconRestore size={14} /> <span aria-hidden className="hidden sm:inline">Restaurar</span>
+                            <IconRestore size={14} /> <span aria-hidden className="hidden md:inline">Restaurar</span>
                           </button>
                         ) : (
                           <button
@@ -710,7 +734,7 @@ export function RankingNovaPage() {
                             aria-label={`Borrar a ${name}`}
                             title="Borrar"
                             aria-disabled={removal.isPending}
-                            onClick={() => void askDelete({ id: e.player_id, name, app: e.linked_in_app, sharedName: sharedNameOf(e) })}
+                            onClick={() => void askDelete({ id: e.player_id, name, app: e.linked_in_app, ...sharedOf(e, entries) })}
                           >
                             <IconTrash size={14} />
                           </button>
