@@ -89,6 +89,13 @@ function VerificationBadge({ status }: { status: RankingNovaEntry['status'] }) {
   );
 }
 
+/** Fila visible de una cuenta repetida: el nombre de la otra fila (que pasa a mostrarse si se borra esta). */
+function sharedNameOf(e: RankingNovaEntry): string | null | undefined {
+  if (e.app_duplicate || e.hidden) return undefined;
+  if (e.app_shared?.length) return e.app_shared[0].name;
+  return e.app_shared_with?.length ? null : undefined;
+}
+
 function Circuits({ list }: { list: string[] }) {
   if (!list.length) return <span className="text-white/30">—</span>;
   return (
@@ -130,7 +137,11 @@ function useStepBackWhenEmpty(
   }, [settled, count, offset, pageSize, setOffset]);
 }
 
-type DeleteTarget = { id: string; name: string; app: boolean };
+/**
+ * `sharedName`: si es la fila visible de una cuenta repetida, el nombre de la
+ * otra fila de esa cuenta (al borrar esta, pasa a mostrarse la otra).
+ */
+type DeleteTarget = { id: string; name: string; app: boolean; sharedName?: string | null };
 
 export function RankingNovaPage() {
   const [tab, setTab] = useState<Tab>('male');
@@ -222,7 +233,9 @@ export function RankingNovaPage() {
       v.restore ? rankingNovaApi.restore(v.id) : rankingNovaApi.remove(v.id),
     onSuccess: (_r, v) => {
       if (v.restore) toast.success(`${v.name} volvió al Ranking NOVA`);
-      else toast.push('success', `${v.name} ya no está en el Ranking NOVA`, {
+      else toast.push('success', `${v.name} ya no está en el Ranking NOVA${
+        v.sharedName !== undefined ? `. Se mostrará la otra fila de la misma cuenta (${v.sharedName || 'otro jugador'})` : ''
+      }`, {
         label: 'Deshacer',
         onClick: () => removal.mutate({ ...v, restore: true }),
       });
@@ -246,7 +259,7 @@ export function RankingNovaPage() {
         <p>
           Se quita a {v.name} del Ranking NOVA. Sus resultados en los rankings oficiales no cambian.
           {v.app && ' Su cuenta en la app no cambia.'}
-          {' '}Puedes restaurarlo con «Mostrar ocultos».
+          {' '}Puedes restaurarlo con «Mostrar borrados y repetidos».
         </p>
       ),
       confirmLabel: 'Borrar',
@@ -332,7 +345,7 @@ export function RankingNovaPage() {
         <div className="space-y-2">
           <p>Actualiza el ranking con los últimos resultados de los circuitos.</p>
           <p className="text-white/60">
-            Tus cambios no se pierden: OVR, categorías, nombres, ramas, jugadores ocultos, uniones y
+            Tus cambios no se pierden: OVR, categorías, nombres, ramas, jugadores borrados, uniones y
             separaciones. También se recalcula solo después de cada importación.
           </p>
         </div>
@@ -468,7 +481,7 @@ export function RankingNovaPage() {
               checked={includeHidden}
               onChange={(e) => { setIncludeHidden(e.target.checked); setOffset(0); }}
             />
-            Mostrar ocultos
+            Mostrar borrados y repetidos
           </label>
           <label className="inline-flex items-center gap-2 text-[13px] text-white/70 select-none cursor-pointer">
             <input
@@ -491,7 +504,8 @@ export function RankingNovaPage() {
       <p className="text-[12px] text-white/60">
         OVR en blanco = estimado · MANUAL = puesto por ti en el ranking · APP = tiene cuenta, es el OVR de su tarjeta
         que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios) · ✓ = un admin
-        confirmó su cuenta en la app.
+        confirmó su cuenta en la app. «Mostrar borrados y repetidos» muestra también a los que borraste (con
+        «Restaurar») y las filas repetidas de una misma cuenta, que no tienen puesto.
         <br />
         Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
         Si dice APP o APP FIJO, el cambio se aplica en su tarjeta de la app y se pide confirmación.
@@ -653,7 +667,7 @@ export function RankingNovaPage() {
                         <button
                           className="btn-ghost !px-2 !py-1"
                           aria-label={`Editar a ${name}`}
-                          onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e) })}
+                          onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e), sharedName: sharedNameOf(e) })}
                         >
                           <IconEdit size={14} /> <span aria-hidden className="hidden sm:inline">Editar</span>
                         </button>
@@ -672,7 +686,7 @@ export function RankingNovaPage() {
                             aria-label={`Borrar a ${name}`}
                             title="Borrar"
                             aria-disabled={removal.isPending}
-                            onClick={() => void askDelete({ id: e.player_id, name, app: e.linked_in_app })}
+                            onClick={() => void askDelete({ id: e.player_id, name, app: e.linked_in_app, sharedName: sharedNameOf(e) })}
                           >
                             <IconTrash size={14} />
                           </button>
@@ -944,7 +958,7 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
         >
           <p className="text-sm text-white/70">
             Las filas de los dos quedan en un solo jugador. Elige cuál se queda: su nombre y lo que
-            pusiste a mano mandan; del otro solo se toma lo que le falte. Si alguno estaba oculto, queda oculto.
+            pusiste a mano mandan; del otro solo se toma lo que le falte. El que queda sigue borrado o visible como estaba.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="¿Cuál se queda?">
             {sides.map(([k, s]) => (

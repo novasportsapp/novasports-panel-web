@@ -40,7 +40,11 @@ export function seasonLabel(status: RankingNovaSeasonStatus, penalty: number): s
 }
 
 /** `ctx`: desde qué tablero se abrió (open o categoría): ese campo toma el foco. */
-export type RankingNovaTarget = { id: string; name: string; ctx?: 'open' | 'category' };
+export type RankingNovaTarget = {
+  id: string; name: string; ctx?: 'open' | 'category';
+  /** Si es la fila visible de una cuenta repetida: el nombre de la otra (ver DeleteTarget). */
+  sharedName?: string | null;
+};
 
 const NETWORK = { networkMode: 'always' as const };
 
@@ -121,7 +125,7 @@ export function ovrError(raw: string): string | null {
   return null;
 }
 
-type RemoveTarget = { id: string; name: string; app: boolean };
+type RemoveTarget = { id: string; name: string; app: boolean; sharedName?: string | null };
 
 export function RankingNovaPlayerModal({
   target, onClose, onDelete, onRestore,
@@ -281,7 +285,13 @@ export function RankingNovaPlayerModal({
     ...NETWORK,
   });
 
-  const removeTarget: RemoveTarget = { id: player?.id ?? target?.id ?? '', name: target?.name ?? '', app: !!player?.app };
+  const removeTarget: RemoveTarget = {
+    id: player?.id ?? target?.id ?? '',
+    name: target?.name ?? '',
+    app: !!player?.app,
+    // Fila visible de una cuenta repetida (lo sabe la tabla): al borrarla se mostrará la otra.
+    sharedName: target?.sharedName,
+  };
   const busy = save.isPending || clear.isPending || split.isPending || reactivate.isPending || unmark.isPending;
   const patch = player && form ? diff(player, form) : {};
   const dirty = !!player && !!form && Object.keys(patch).length > 0;
@@ -591,7 +601,7 @@ export function RankingNovaPlayerModal({
                 <p className="text-[11px] text-white/60">
                   {dirty
                     ? 'Guarda o descarta los cambios antes de borrar.'
-                    : 'Lo quita del Ranking NOVA. Puedes restaurarlo con «Mostrar ocultos».'}
+                    : 'Lo quita del Ranking NOVA. Puedes restaurarlo con «Mostrar borrados y repetidos».'}
                 </p>
               </>
             )}
@@ -832,7 +842,7 @@ function MergeWithOther({
           </div>
           <p>
             Las filas de <strong>{goes.name}</strong> pasan a <strong>{stays.name}</strong>. El nombre y lo que pusiste
-            a mano de {stays.name} mandan; del otro solo se toma lo que falte. Si alguno estaba oculto, queda oculto.
+            a mano de {stays.name} mandan; del otro solo se toma lo que falte. {stays.name} sigue borrado o visible como estaba.
           </p>
           <p className="text-white/60">
             Para deshacerlo, abre Editar y separa las filas de {goes.name}: vuelve a ser un jugador aparte,
@@ -909,10 +919,12 @@ function MergeWithOther({
             <li key={p.id} className="flex items-center justify-between gap-2 text-[12.5px]">
               <div className="min-w-0">
                 <div className="truncate">
-                  {p.name || '—'} <span className="text-white/60">· OVR {formatOvr(p.ovr)}{p.category_label ? ` · ${p.category_label}` : ''}</span>
+                  {p.name || '—'}
+                  {p.hidden && <span className="ml-1.5 text-[11px] text-amber-300/90">borrado</span>}{' '}
+                  <span className="text-white/60">· OVR {formatOvr(p.ovr)}{p.category_label ? ` · ${p.category_label}` : ''}</span>
                 </div>
                 <div className="text-[11px] text-white/60 truncate">
-                  {p.ranking_names.join(' · ')}{p.hidden ? ' · oculto' : ''}{!p.season_active ? ' · inactivo' : ''}
+                  {p.ranking_names.join(' · ')}{!p.season_active ? ' · inactivo' : ''}
                 </div>
               </div>
               <button

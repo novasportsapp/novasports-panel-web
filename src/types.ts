@@ -689,7 +689,7 @@ export type RankingNovaEntry = {
   app_shared_with?: string[];
   /** Los mismos, con nombre. */
   app_shared?: { id: string; name: string | null }[];
-  /** Fila repetida de esa cuenta: sin puesto, solo con «Mostrar ocultos». */
+  /** Fila repetida de esa cuenta: sin puesto, solo con «Mostrar borrados y repetidos». */
   app_duplicate?: boolean;
   /** Qué OVR es el de esta fila: 'open' (Hombres / Mujeres) u 'category' (Sub / Seniors). */
   ovr_context?: 'open' | 'category' | null;
