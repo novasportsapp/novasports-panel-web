@@ -44,6 +44,20 @@ export const CIRCUIT_SHORT: Record<string, string> = {
   XPERIENCE: 'Xperience',
 };
 
+/** true si la ventana mide al menos `px` de ancho (sigue los cambios de tamaño). */
+function useMinWidth(px: number): boolean {
+  const query = `(min-width: ${px}px)`;
+  const [ok, setOk] = useState(() => typeof window === 'undefined' || window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setOk(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [query]);
+  return ok;
+}
+
 function useDebounced<T>(value: T, ms = 300): T {
   const [v, setV] = useState(value);
   useEffect(() => {
@@ -195,8 +209,11 @@ export function RankingNovaPage() {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasNext = offset + PAGE_SIZE < total;
   const stale = query.isPlaceholderData;
-  // #, Jugador, [Grupo de edad], OVR, Categoría, Circuitos, Verificación, Editar
-  const cols = isAge ? 8 : 7;
+  const sm = useMinWidth(640);
+  const md = useMinWidth(768);
+  // Columnas visibles: Jugador, [Grupo de edad], OVR y Editar siempre; # y Categoría
+  // desde sm; Circuitos y Verificación desde md.
+  const cols = 3 + (isAge ? 1 : 0) + (sm ? 2 : 0) + (md ? 2 : 0);
   const hasFilters = !!search || includeHidden || inactive || (isAge && (!!bracket || gender !== 'male'));
 
   useStepBackWhenEmpty(entries.length, offset, PAGE_SIZE, query.isSuccess && !query.isFetching, setOffset);
@@ -336,16 +353,16 @@ export function RankingNovaPage() {
       </p>
 
       {/* Tabla */}
-      <div className={'card overflow-x-auto transition-opacity ' + (stale ? 'opacity-50 pointer-events-none' : '')} aria-busy={query.isFetching}>
+      <div className={'card relative overflow-x-auto transition-opacity ' + (stale ? 'opacity-50 pointer-events-none' : '')} aria-busy={query.isFetching}>
         {stale && <div className="sr-only" role="status">Cargando…</div>}
         <table className="w-full">
           <thead className="bg-white/[.02]">
             <tr>
-              <th className="th w-14">#</th>
-              <th className="th min-w-[160px]">Jugador</th>
+              <th className="th w-14 hidden sm:table-cell">#</th>
+              <th className="th min-w-[130px] sm:min-w-[160px]">Jugador</th>
               {isAge && <th className="th w-28">Grupo de edad</th>}
               <th className="th w-20 text-right">OVR</th>
-              <th className="th w-28">Categoría</th>
+              <th className="th w-28 hidden sm:table-cell">Categoría</th>
               <th className="th hidden md:table-cell">Circuitos</th>
               <th className="th w-28 hidden md:table-cell">Verificación</th>
               <th className="th w-24 text-right sticky right-0 bg-night-900 md:static md:bg-transparent"><span className="sr-only">Acciones</span></th>
@@ -381,10 +398,10 @@ export function RankingNovaPage() {
                     </tr>
                   )}
                   <tr className={'hover:bg-white/[.02] ' + (e.hidden ? 'opacity-60' : '')}>
-                    <td className="td text-white/60 tabular-nums font-mono text-[12px]">
+                    <td className="td text-white/60 tabular-nums font-mono text-[12px] hidden sm:table-cell">
                       {e.position ?? '—'}
                     </td>
-                    <td className="td min-w-[160px]">
+                    <td className="td min-w-[130px] sm:min-w-[160px]">
                       <div className="font-medium">
                         {name}
                         {e.hidden && <span className="ml-2 text-[11px] text-amber-300/90">oculto</span>}
@@ -422,7 +439,7 @@ export function RankingNovaPage() {
                         <div className="text-[10px] text-white/60">del open</div>
                       )}
                     </td>
-                    <td className="td text-white/75">
+                    <td className="td text-white/75 hidden sm:table-cell">
                       {e.category ? (NOVA_CATEGORY_LABEL[e.category] ?? e.category_label ?? e.category) : (
                         <span className="text-white/40">{isAge && !e.has_open ? 'Sin open' : '—'}</span>
                       )}
@@ -436,7 +453,7 @@ export function RankingNovaPage() {
                         aria-label={`Editar a ${name}`}
                         onClick={() => setEditing({ id: e.player_id, name })}
                       >
-                        <IconEdit size={14} /> <span aria-hidden>Editar</span>
+                        <IconEdit size={14} /> <span aria-hidden className="hidden sm:inline">Editar</span>
                       </button>
                     </td>
                   </tr>

@@ -301,6 +301,11 @@ input[type="radio"] {
   -webkit-backdrop-filter: saturate(180%) blur(24px);
   border-bottom: 1px solid var(--line);
 }
+/* En angosto la barra ocupa varias filas: que no tape el contenido al bajar. */
+@media (max-width: 767px) {
+  .chrome { position: static; }
+  .chrome::after { display: none; }
+}
 .chrome::after {
   /* Scroll edge fade — only where floating chrome overlaps content */
   content: '';

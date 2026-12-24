@@ -94,7 +94,7 @@ export function RankingNovaConfigSection() {
 
       {query.data && (
         <>
-          <div className="card overflow-x-auto">
+          <div className="card relative overflow-x-auto">
             <table className="w-full">
               <thead className="bg-white/[.02]">
                 <tr>
@@ -376,7 +376,7 @@ function AgeCapsCard({
         Para quien no juega open. El puesto 1 recibe el máximo y cada puesto siguiente, 1 menos, sin bajar
         del mínimo. Ejemplo: con máximo 70, el puesto 3 recibe 68.
       </p>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full text-[12.5px]">
           <thead>
             <tr>

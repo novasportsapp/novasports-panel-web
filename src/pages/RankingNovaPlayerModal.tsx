@@ -97,6 +97,9 @@ export function RankingNovaPlayerModal({
   const [asking, setAsking] = useState(false);
   const sending = useRef(false);
   const saveRef = useRef<HTMLButtonElement>(null);
+  const ovrRef = useRef<HTMLInputElement>(null);
+  /** Tras una acción que cambia lo que se ve, el foco vuelve al campo OVR (siempre visible). */
+  const focusOvr = () => requestAnimationFrame(() => ovrRef.current?.focus());
   const ovrHelpId = useId();
   const { fepad, penalty } = useRankingNovaRules();
 
@@ -165,6 +168,7 @@ export function RankingNovaPlayerModal({
     onSuccess: () => {
       toast.success('Ajuste quitado: el jugador vuelve a lo estimado');
       refresh();
+      focusOvr();
     },
     onError: (e) => toast.error(e),
     ...settle,
@@ -177,6 +181,7 @@ export function RankingNovaPlayerModal({
       toast.success(`${r.moved_entries === 1 ? 'Fila separada' : `${r.moved_entries} filas separadas`} en un jugador nuevo`);
       setSelected(new Set());
       refresh();
+      focusOvr();
     },
     onError: (e) => toast.error(e),
     ...settle,
@@ -199,6 +204,7 @@ export function RankingNovaPlayerModal({
     onSuccess: () => {
       toast.success('Marca quitada: si se parecen, vuelven a salir como posibles repetidos');
       refresh();
+      focusOvr();
     },
     onError: (e) => toast.error(e),
     ...settle,
@@ -359,6 +365,7 @@ export function RankingNovaPlayerModal({
               <label className="label" htmlFor="nova-ovr">OVR manual</label>
               <input
                 id="nova-ovr"
+                ref={ovrRef}
                 data-autofocus
                 className="input"
                 type="text"
@@ -454,7 +461,7 @@ export function RankingNovaPlayerModal({
             {dirty && selected.size > 0 && (
               <p className="text-[11.5px] text-amber-300 mb-2" role="status">Guarda o descarta los cambios antes de separar.</p>
             )}
-            <div className="card overflow-x-auto max-h-64 overflow-y-auto">
+            <div className="card relative overflow-x-auto max-h-64 overflow-y-auto">
               <table className="w-full text-[12.5px]">
                 <thead className="bg-white/[.02]">
                   <tr>
@@ -639,6 +646,7 @@ function MergeWithOther({
       setPicked(null);
       setQ('');
       setOpen(false);
+      setFocusTo('opener');
       onMerged(r.player_id);
     },
     onError: (e) => toast.error(e),
