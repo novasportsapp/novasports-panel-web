@@ -668,22 +668,31 @@ export type RankingNovaEntry = {
   ovr: number | null;
   ovr_is_manual: boolean;
   estimated_ovr: number | null;
+  /** De qué temporada sale el OVR estimado. */
+  estimated_season: RankingNovaSeasonStatus | null;
   /** OVR por puesto en la categoría de edad (Sub y Seniors). */
   bracket_ovr: number | null;
   best_position: number | null;
+  bracket_season: RankingNovaSeasonStatus | null;
   category: string | null;
   category_label: string | null;
   category_is_manual: boolean;
   circuits: string[];
   has_open: boolean;
   hidden: boolean;
+  /** false = solo aparece en temporadas anteriores a la anterior. */
+  season_active: boolean;
+  manual_active: boolean;
   status: 'verified' | 'estimated';
   linked_in_app: boolean;
   entry_count: number;
 };
 
+export type RankingNovaSeasonStatus = 'current' | 'previous' | 'old' | 'future';
+
 export type RankingNovaListResult = {
   group: RankingNovaGroup;
+  inactive: boolean;
   total: number;
   limit: number;
   offset: number;
@@ -703,13 +712,17 @@ export type RankingNovaPlayer = {
   category_label: string | null;
   category_is_manual: boolean;
   estimated_category: string | null;
+  estimated_season: RankingNovaSeasonStatus | null;
   manual_ovr: number | null;
   manual_category: string | null;
   manual_display_name: string | null;
   manual_gender: RankingNovaGender | null;
   has_manual: boolean;
   hidden: boolean;
+  season_active: boolean;
+  manual_active: boolean;
   circuits: string[];
+  ranking_names: string[];
   has_open: boolean;
   entry_count: number;
   manual_updated_at: string | null;
@@ -723,6 +736,8 @@ export type RankingNovaPlayerRowEntry = {
   age_bracket: string;
   age_bracket_label: string | null;
   season_year: number | null;
+  season_status: RankingNovaSeasonStatus | null;
+  counted: boolean;
   player_name: string | null;
   position: number | null;
   category: string | null;
@@ -733,9 +748,53 @@ export type RankingNovaPlayerRowEntry = {
   verified: boolean;
 };
 
+export type RankingNovaBracket = {
+  age_bracket: string;
+  age_bracket_label: string | null;
+  season_year: number | null;
+  season_status: RankingNovaSeasonStatus | null;
+  best_position: number | null;
+  bracket_ovr: number | null;
+};
+
 export type RankingNovaPlayerDetail = {
   player: RankingNovaPlayer;
   rows: RankingNovaPlayerRowEntry[];
+  brackets: RankingNovaBracket[];
+  not_same: { id: string; name: string | null; ovr: number | null }[];
+};
+
+export type RankingNovaSearchPlayer = {
+  id: string;
+  name: string | null;
+  gender: RankingNovaGender;
+  ovr: number | null;
+  category: string | null;
+  category_label: string | null;
+  circuits: string[];
+  ranking_names: string[];
+  hidden: boolean;
+  season_active: boolean;
+  entry_count: number;
+};
+
+export type RankingNovaCircuitConfig = {
+  family_label: string;
+  ovr_adjust: number;
+  current_season: number | null;
+  effective_season: number | null;
+  is_active: boolean;
+  name_order_reversed: boolean;
+  display_order: number;
+  seasons: { season: number; boards: number }[];
+  boards_without_season: { id: string; display_name: string; season_from_name: number | null }[];
+};
+
+export type RankingNovaConfig = {
+  circuits: RankingNovaCircuitConfig[];
+  age_caps: { age_bracket: string; label: string | null; ovr_cap: number; ovr_floor: number }[];
+  previous_season_penalty: number;
+  duplicate_min_similarity: number;
 };
 
 export type RankingNovaManualPatch = Partial<{
@@ -746,7 +805,17 @@ export type RankingNovaManualPatch = Partial<{
   clear_manual: true;
 }>;
 
-export type RankingNovaCandidateSide = { id: string; name: string | null; ovr: number | null; circuits: string[] };
+export type RankingNovaCandidateSide = {
+  id: string;
+  name: string | null;
+  ovr: number | null;
+  circuits: string[];
+  ranking_names: string[];
+  category: string | null;
+  category_label: string | null;
+  has_manual: boolean;
+  season_active: boolean;
+};
 
 export type RankingNovaCandidate = {
   gender: RankingNovaGender;
@@ -764,6 +833,7 @@ export type RankingNovaDuplicatesResult = {
 
 export type RankingNovaRecalcSummary = Partial<{
   players: number;
+  inactive_players: number;
   open_male: number;
   open_female: number;
   age_rows: number;

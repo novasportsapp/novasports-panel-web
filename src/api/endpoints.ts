@@ -13,6 +13,7 @@ import type {
   PartnerBenefit,
   RankingNovaGroup, RankingNovaGender, RankingNovaListResult, RankingNovaPlayerDetail,
   RankingNovaPlayer, RankingNovaManualPatch, RankingNovaDuplicatesResult, RankingNovaRecalcSummary,
+  RankingNovaSearchPlayer, RankingNovaConfig,
 } from '@/types';
 
 // ---------- auth ----------
@@ -411,6 +412,8 @@ export type RankingNovaFilter = {
   age_bracket?: string;
   q?: string;
   include_hidden?: boolean;
+  /** Solo los inactivos (temporadas viejas). */
+  inactive?: boolean;
   limit?: number;
   offset?: number;
 };
@@ -428,6 +431,7 @@ export const RANKING_NOVA_AGE_BRACKETS: Record<'sub' | 'seniors', { id: string; 
     { id: 'SENIOR_45', label: '+45' },
     { id: 'SENIOR_50', label: '+50' },
     { id: 'SENIOR_55', label: '+55' },
+    { id: 'SENIOR_60', label: '+60' },
   ],
 };
 
@@ -458,6 +462,31 @@ export const rankingNovaApi = {
     apiRequest<RankingNovaDuplicatesResult>('/admin/ranking-nova/duplicates', { query: filter as any }),
   recalculate: () =>
     apiRequest<{ summary: RankingNovaRecalcSummary }>('/admin/ranking-nova/recalculate', { method: 'POST' }),
+  setActive: (id: string, active: boolean) =>
+    apiRequest<{ player: RankingNovaPlayer; ranking_nova_recalculated: boolean }>(
+      `/admin/ranking-nova/players/${id}/active`, { method: 'POST', body: { active } }
+    ),
+  unmarkNotSame: (a: string, b: string) =>
+    apiRequest<{ player_a: string; player_b: string; removed: boolean }>('/admin/ranking-nova/not-same/undo', {
+      method: 'POST', body: { player_a: a, player_b: b },
+    }),
+  search: (q: string, opts: { gender?: RankingNovaGender; exclude?: string } = {}) =>
+    apiRequest<{ players: RankingNovaSearchPlayer[] }>('/admin/ranking-nova/search', {
+      query: { q, gender: opts.gender, exclude: opts.exclude },
+    }),
+  config: () => apiRequest<RankingNovaConfig>('/admin/ranking-nova/config'),
+  updateCircuit: (familyLabel: string, body: Partial<{ ovr_adjust: number; current_season: number | null; is_active: boolean }>) =>
+    apiRequest<{ config: RankingNovaConfig; ranking_nova_recalculated: boolean }>(
+      `/admin/ranking-nova/config/circuits/${encodeURIComponent(familyLabel)}`, { method: 'PATCH', body }
+    ),
+  updateSettings: (body: { previous_season_penalty: number }) =>
+    apiRequest<{ config: RankingNovaConfig; ranking_nova_recalculated: boolean }>(
+      '/admin/ranking-nova/config/settings', { method: 'PATCH', body }
+    ),
+  updateAgeCap: (bracket: string, body: Partial<{ ovr_cap: number; ovr_floor: number }>) =>
+    apiRequest<{ config: RankingNovaConfig; ranking_nova_recalculated: boolean }>(
+      `/admin/ranking-nova/config/age-caps/${encodeURIComponent(bracket)}`, { method: 'PATCH', body }
+    ),
 };
 
 // ---------- partner benefits ("Beneficios") ----------

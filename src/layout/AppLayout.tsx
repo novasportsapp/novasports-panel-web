@@ -28,7 +28,7 @@ export function AppLayout() {
             </span>
           </Link>
 
-          <nav className="flex items-center gap-0.5 ml-2">
+          <nav className="flex items-center gap-0.5 ml-2 min-w-0 overflow-x-auto">
             <TopNav to="/leaderboard">Leaderboard</TopNav>
             <TopNav to="/ranking-nova">Ranking NOVA</TopNav>
             <TopNav to="/rankings">Rankings</TopNav>
@@ -70,7 +70,7 @@ function TopNav({
     <NavLink
       to={to}
       className={({ isActive }) =>
-        'px-3 py-1.5 text-[13px] rounded-lg transition-colors inline-flex items-center gap-2 ' +
+        'px-3 py-1.5 text-[13px] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 ' +
         'duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ' +
         (isActive
           ? 'text-white bg-white/[.07] border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'

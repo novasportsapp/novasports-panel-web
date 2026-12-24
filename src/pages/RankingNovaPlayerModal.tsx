@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { rankingNovaApi } from '@/api/endpoints';
 import { Modal } from '@/ui/Modal';
 import { useToast } from '@/ui/Toast';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
-import type { RankingNovaGender, RankingNovaManualPatch, RankingNovaPlayer } from '@/types';
+import type {
+  RankingNovaGender, RankingNovaManualPatch, RankingNovaPlayer, RankingNovaSearchPlayer, RankingNovaSeasonStatus,
+} from '@/types';
 
 export const NOVA_CATEGORIES = [
   { id: 'primera', label: 'Primera' },
@@ -26,7 +28,16 @@ export const NOVA_GENDER_LABEL: Record<RankingNovaGender, string> = {
   female: 'Mujeres',
 };
 
+export const SEASON_LABEL: Record<RankingNovaSeasonStatus, string> = {
+  current: 'Temporada actual',
+  previous: 'Temporada anterior (−2)',
+  old: 'Temporada vieja',
+  future: 'Temporada que aún no cuenta',
+};
+
 export type RankingNovaTarget = { id: string; name: string };
+
+const NETWORK = { networkMode: 'always' as const };
 
 type Form = {
   ovr: string;
@@ -62,8 +73,9 @@ function diff(p: RankingNovaPlayer, f: Form): RankingNovaManualPatch {
 
 function ovrError(raw: string): string | null {
   if (raw.trim() === '') return null;
+  if (!/^\d{1,2}$/.test(raw.trim())) return 'Escribe un número entero entre 1 y 99.';
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1 || n > 99) return 'El OVR tiene que ser un número entero entre 1 y 99.';
+  if (n < 1 || n > 99) return 'Escribe un número entero entre 1 y 99.';
   return null;
 }
 
@@ -78,14 +90,22 @@ export function RankingNovaPlayerModal({
   const confirm = useConfirm();
   const [form, setForm] = useState<Form | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Mientras hay una confirmación abierta, Escape y el fondo la cierran a ella, no al editor.
+  const [asking, setAsking] = useState(false);
+  const sending = useRef(false);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const ovrHelpId = useId();
 
   const detail = useQuery({
     queryKey: ['ranking-nova-player', target?.id],
     queryFn: () => rankingNovaApi.player(target!.id),
     enabled: !!target,
+    ...NETWORK,
   });
   const player = detail.data?.player;
   const rows = detail.data?.rows ?? [];
+  const brackets = detail.data?.brackets ?? [];
+  const notSame = detail.data?.not_same ?? [];
 
   useEffect(() => {
     if (player) setForm(formFrom(player));
@@ -95,14 +115,26 @@ export function RankingNovaPlayerModal({
     if (!target) {
       setForm(null);
       setSelected(new Set());
+      sending.current = false;
     }
   }, [target]);
+
+  const ask = async (opts: Parameters<typeof confirm>[0]) => {
+    setAsking(true);
+    try {
+      return await confirm(opts);
+    } finally {
+      setAsking(false);
+    }
+  };
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['ranking-nova'] });
     qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
     qc.invalidateQueries({ queryKey: ['ranking-nova-player', target?.id] });
   };
+
+  const settle = { onSettled: () => { sending.current = false; } };
 
   const save = useMutation({
     mutationFn: async () => {
@@ -120,15 +152,19 @@ export function RankingNovaPlayerModal({
       // Si guardó una parte (datos y no "oculto"), que el formulario lo muestre.
       refresh();
     },
+    ...settle,
+    ...NETWORK,
   });
 
   const clear = useMutation({
     mutationFn: () => rankingNovaApi.update(player!.id, { clear_manual: true }),
     onSuccess: () => {
-      toast.success('Ajuste manual quitado: vuelve a lo estimado');
+      toast.success('Ajuste quitado: el jugador vuelve a lo estimado');
       refresh();
     },
     onError: (e) => toast.error(e),
+    ...settle,
+    ...NETWORK,
   });
 
   const split = useMutation({
@@ -139,43 +175,99 @@ export function RankingNovaPlayerModal({
       refresh();
     },
     onError: (e) => toast.error(e),
+    ...settle,
+    ...NETWORK,
   });
 
-  const busy = save.isPending || clear.isPending || split.isPending;
+  const reactivate = useMutation({
+    mutationFn: (active: boolean) => rankingNovaApi.setActive(player!.id, active),
+    onSuccess: (_r, active) => {
+      toast.success(active ? 'Jugador reactivado: vuelve a salir en el ranking' : 'Reactivación quitada');
+      refresh();
+    },
+    onError: (e) => toast.error(e),
+    ...settle,
+    ...NETWORK,
+  });
+
+  const unmark = useMutation({
+    mutationFn: (otherId: string) => rankingNovaApi.unmarkNotSame(player!.id, otherId),
+    onSuccess: () => {
+      toast.success('Marca quitada: si se parecen, vuelven a salir como posibles repetidos');
+      refresh();
+    },
+    onError: (e) => toast.error(e),
+    ...settle,
+    ...NETWORK,
+  });
+
+  const busy = save.isPending || clear.isPending || split.isPending || reactivate.isPending || unmark.isPending;
   const patch = player && form ? diff(player, form) : {};
   const dirty = !!player && !!form && (Object.keys(patch).length > 0 || form.hidden !== player.hidden);
   const ovrMsg = form ? ovrError(form.ovr) : null;
 
+  /** Una acción a la vez, aunque el botón reciba dos clics. */
+  const once = (fn: () => void) => {
+    if (sending.current || busy) return;
+    sending.current = true;
+    fn();
+  };
+
+  const requestClose = async () => {
+    if (busy || asking) return;
+    if (dirty) {
+      const ok = await ask({
+        title: '¿Descartar los cambios?',
+        message: <p>Tienes cambios sin guardar en este jugador.</p>,
+        confirmLabel: 'Descartar',
+        cancelLabel: 'Seguir editando',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
+
+  const submit = () => {
+    if (!dirty || ovrMsg) return;
+    // El foco queda en "Guardar" (no se deshabilita) para que no caiga en body.
+    saveRef.current?.focus();
+    once(() => save.mutate());
+  };
+
   const askClear = async () => {
-    const ok = await confirm({
+    const ok = await ask({
       title: 'Quitar el ajuste manual',
       message: (
         <p>
-          Se borran el OVR, la categoría, el nombre y la rama puestos a mano. El jugador vuelve
-          a lo estimado desde los circuitos. Ocultar no cambia.
+          Se borran el OVR, la categoría, el nombre y la rama que pusiste. El jugador vuelve a lo
+          estimado. Si está oculto, seguirá oculto.
         </p>
       ),
       confirmLabel: 'Quitar ajuste',
       danger: true,
     });
-    if (ok) clear.mutate();
+    if (ok) once(() => clear.mutate());
   };
 
   const askSplit = async () => {
-    const ok = await confirm({
+    const ok = await ask({
       title: 'Separar filas',
       message: (
         <div className="space-y-2">
           <p>
             {selected.size === 1 ? 'La fila elegida pasa' : `Las ${selected.size} filas elegidas pasan`} a
-            un jugador nuevo, y los dos quedan marcados como <strong>no son la misma persona</strong>.
+            un jugador nuevo, y los dos quedan marcados como <strong>personas distintas</strong>.
           </p>
-          <p className="text-white/60">Se mantiene aunque se recalcule o se vuelva a importar el ranking.</p>
+          <p className="text-white/60">
+            Se mantiene aunque se recalcule o se vuelva a importar el ranking. Si las filas vienen de
+            un junte, el nombre también vuelve al jugador nuevo para las próximas temporadas.
+          </p>
         </div>
       ),
       confirmLabel: 'Separar',
     });
-    if (ok) split.mutate();
+    if (ok) once(() => split.mutate());
   };
 
   const toggle = (id: string) =>
@@ -187,36 +279,75 @@ export function RankingNovaPlayerModal({
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
+  /** "Estimado: OVR 62 (Sub-16, puesto 2)" para quien no juega open. */
+  const bracketEstimate = !player?.has_open && brackets.length
+    ? [...brackets].sort((a, b) => (b.bracket_ovr ?? 0) - (a.bracket_ovr ?? 0))[0]
+    : null;
+
   return (
     <Modal
       open={!!target}
-      onClose={onClose}
+      onClose={() => void requestClose()}
       title={`Editar — ${player?.display_name || target?.name || ''}`}
       width="max-w-2xl"
-      closeDisabled={busy}
+      closeDisabled={busy || asking}
     >
-      {detail.isLoading && <div className="text-sm text-white/50 py-6">Cargando…</div>}
+      {detail.isLoading && <div className="text-sm text-white/60 py-6" aria-busy="true">Cargando…</div>}
       {detail.isError && (
-        <div className="text-sm text-red-300 py-6">{(detail.error as Error).message}</div>
+        <div role="alert" className="py-6 space-y-3">
+          <p className="text-sm text-red-300">No pudimos cargar el jugador. Revisa tu conexión e inténtalo de nuevo.</p>
+          <button type="button" className="btn" onClick={() => void detail.refetch()}>Reintentar</button>
+        </div>
       )}
 
       {player && form && (
         <form
           className="space-y-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!dirty || ovrMsg || busy) return;
-            save.mutate();
-          }}
+          onSubmit={(e) => { e.preventDefault(); submit(); }}
         >
-          <div className="text-[12.5px] text-white/55">
-            Estimado: OVR <strong className="text-white/80">{formatOvr(player.estimated_ovr)}</strong>
-            {player.estimated_category && (
-              <> · {NOVA_CATEGORY_LABEL[player.estimated_category] ?? player.estimated_category}</>
+          <div className="text-[12.5px] text-white/60 space-y-1">
+            {player.has_open || !bracketEstimate ? (
+              <div>
+                Estimado: OVR <strong className="text-white/85">{formatOvr(player.estimated_ovr)}</strong>
+                {player.estimated_category && (
+                  <> · {NOVA_CATEGORY_LABEL[player.estimated_category] ?? player.estimated_category}</>
+                )}
+                {player.estimated_season === 'previous' && <> · de la temporada anterior (−2)</>}
+              </div>
+            ) : (
+              <div>
+                Estimado por puesto: OVR <strong className="text-white/85">{formatOvr(bracketEstimate.bracket_ovr)}</strong>
+                {' '}({bracketEstimate.age_bracket_label}, puesto {bracketEstimate.best_position ?? '—'}
+                {bracketEstimate.season_status === 'previous' ? ', temporada anterior' : ''})
+              </div>
             )}
-            {' · '}{player.circuits.join(', ') || 'sin circuitos'}
-            {' · '}{player.entry_count === 1 ? '1 fila' : `${player.entry_count} filas`}
+            <div>
+              {player.circuits.join(', ') || 'Sin circuitos en las temporadas que cuentan'}
+              {' · '}{player.entry_count === 1 ? '1 fila' : `${player.entry_count} filas`}
+            </div>
+            {!player.season_active && (
+              <div className="text-amber-300/90">
+                Inactivo: no aparece en las dos últimas temporadas, así que no sale en el ranking.
+              </div>
+            )}
           </div>
+
+          {(!player.season_active || player.manual_active) && (
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+              {player.manual_active
+                ? <span className="text-white/70">Lo reactivaste a mano.</span>
+                : <span className="text-white/70">Puedes reactivarlo para que vuelva a salir con su último OVR (con −2).</span>}
+              <button
+                type="button"
+                className="btn-ghost !py-1 !px-2"
+                aria-disabled={busy || dirty}
+                title={dirty ? 'Guarda o descarta los cambios primero.' : undefined}
+                onClick={() => { if (!dirty) once(() => reactivate.mutate(!player.manual_active)); }}
+              >
+                {reactivate.isPending ? 'Guardando…' : player.manual_active ? 'Quitar reactivación' : 'Reactivar'}
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -225,18 +356,20 @@ export function RankingNovaPlayerModal({
                 id="nova-ovr"
                 data-autofocus
                 className="input"
-                type="number"
-                min={1}
-                max={99}
-                step={1}
+                type="text"
                 inputMode="numeric"
-                placeholder={`Estimado: ${formatOvr(player.estimated_ovr)}`}
+                maxLength={2}
+                autoComplete="off"
+                placeholder={`Estimado: ${formatOvr(player.estimated_ovr ?? bracketEstimate?.bracket_ovr)}`}
                 value={form.ovr}
+                readOnly={busy}
+                aria-invalid={!!ovrMsg}
+                aria-describedby={ovrHelpId}
                 onChange={(e) => set('ovr', e.target.value)}
               />
-              {ovrMsg
-                ? <p className="text-[11px] text-amber-300 mt-1">{ovrMsg}</p>
-                : <p className="text-[11px] text-white/40 mt-1">Vacío = se usa el estimado.</p>}
+              <p id={ovrHelpId} className={'text-[11px] mt-1 ' + (ovrMsg ? 'text-amber-300' : 'text-white/60')}>
+                {ovrMsg ?? 'Déjalo vacío para usar el estimado. El OVR que escribas vale en todas las pestañas donde salga este jugador.'}
+              </p>
             </div>
             <div>
               <label className="label" htmlFor="nova-cat">Categoría</label>
@@ -244,10 +377,11 @@ export function RankingNovaPlayerModal({
                 id="nova-cat"
                 className="input"
                 value={form.category}
+                disabled={busy}
                 onChange={(e) => set('category', e.target.value)}
               >
                 <option value="">
-                  Estimada{player.estimated_category ? ` (${NOVA_CATEGORY_LABEL[player.estimated_category] ?? player.estimated_category})` : ' (sin categoría)'}
+                  Automática (la del ranking){player.estimated_category ? `: ${NOVA_CATEGORY_LABEL[player.estimated_category] ?? player.estimated_category}` : ': sin categoría'}
                 </option>
                 {NOVA_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
               </select>
@@ -260,9 +394,10 @@ export function RankingNovaPlayerModal({
                 maxLength={120}
                 placeholder={player.auto_display_name || ''}
                 value={form.name}
+                readOnly={busy}
                 onChange={(e) => set('name', e.target.value)}
               />
-              <p className="text-[11px] text-white/40 mt-1">Vacío = el que viene de los circuitos.</p>
+              <p className="text-[11px] text-white/60 mt-1">Vacío = el que viene de los rankings.</p>
             </div>
             <div>
               <label className="label" htmlFor="nova-gender">Rama</label>
@@ -270,45 +405,57 @@ export function RankingNovaPlayerModal({
                 id="nova-gender"
                 className="input"
                 value={form.gender}
+                disabled={busy}
                 onChange={(e) => set('gender', e.target.value as Form['gender'])}
               >
-                <option value="">Según el tablero</option>
+                <option value="">Automática (la del ranking)</option>
                 <option value="male">Hombres</option>
                 <option value="female">Mujeres</option>
               </select>
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-sm select-none cursor-pointer">
-            <input
-              type="checkbox"
-              checked={form.hidden}
-              onChange={(e) => set('hidden', e.target.checked)}
-            />
-            Ocultar del Ranking NOVA
-          </label>
+          <div>
+            <label className="inline-flex items-center gap-2 text-sm select-none cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.hidden}
+                disabled={busy}
+                onChange={(e) => set('hidden', e.target.checked)}
+              />
+              Ocultar del Ranking NOVA
+            </label>
+            <p className="text-[11px] text-white/60 mt-1 ml-6">
+              No se borra. Puedes volver a mostrarlo activando «Mostrar ocultos».
+            </p>
+          </div>
 
           {/* Filas del jugador */}
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <div className="label !mb-0">Filas de los circuitos</div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="label !mb-0">Resultados en los circuitos</div>
               <button
                 type="button"
                 className="btn-ghost !py-1 !px-2 text-[12px]"
-                disabled={selected.size === 0 || busy}
-                onClick={() => void askSplit()}
-                title={rows.length < 2 ? 'Con una sola fila no hay nada que separar' : undefined}
+                aria-disabled={selected.size === 0 || busy || dirty}
+                onClick={() => {
+                  if (selected.size === 0 || busy || dirty) return;
+                  void askSplit();
+                }}
               >
                 {split.isPending ? 'Separando…' : `Separar seleccionadas${selected.size ? ` (${selected.size})` : ''}`}
               </button>
             </div>
+            {dirty && selected.size > 0 && (
+              <p className="text-[11.5px] text-amber-300 mb-2" role="status">Guarda o descarta los cambios antes de separar.</p>
+            )}
             <div className="card overflow-x-auto max-h-64 overflow-y-auto">
               <table className="w-full text-[12.5px]">
                 <thead className="bg-white/[.02]">
                   <tr>
-                    <th className="th w-8"><span className="sr-only">Elegir</span></th>
-                    <th className="th">Tablero</th>
-                    <th className="th">Nombre en el tablero</th>
+                    <th className="th w-8"><span className="sr-only">Elegir para separar</span></th>
+                    <th className="th">Ranking</th>
+                    <th className="th">Nombre en el ranking</th>
                     <th className="th w-16 text-right">Puesto</th>
                     <th className="th w-24">Categoría</th>
                     <th className="th w-14 text-right">OVR</th>
@@ -319,11 +466,11 @@ export function RankingNovaPlayerModal({
                     // No se puede dejar al jugador sin filas.
                     const lastOne = !selected.has(r.entry_id) && selected.size >= rows.length - 1;
                     return (
-                      <tr key={r.entry_id} className="hover:bg-white/[.02]">
+                      <tr key={r.entry_id} className={'hover:bg-white/[.02] ' + (r.counted ? '' : 'opacity-60')}>
                         <td className="td">
                           <input
                             type="checkbox"
-                            aria-label={`Elegir ${r.ranking_name}`}
+                            aria-label={`Separar ${r.ranking_name}: ${r.player_name ?? ''}, puesto ${r.position ?? 'sin puesto'}`}
                             checked={selected.has(r.entry_id)}
                             disabled={busy || lastOne}
                             onChange={() => toggle(r.entry_id)}
@@ -331,10 +478,14 @@ export function RankingNovaPlayerModal({
                         </td>
                         <td className="td">
                           <div>{r.ranking_name}</div>
-                          <div className="text-[11px] text-white/45">
-                            {r.age_bracket_label}
-                            {r.pinned && ' · fijada a mano'}
-                            {r.verified ? ' · verificada en la app' : r.linked_in_app ? ' · vinculada en la app' : ''}
+                          <div className="text-[11px] text-white/60">
+                            {[
+                              r.age_bracket_label,
+                              r.season_status ? SEASON_LABEL[r.season_status] : null,
+                              r.season_year == null ? 'sin temporada' : null,
+                              r.pinned ? 'fijada a mano' : null,
+                              r.verified ? 'verificada en la app' : r.linked_in_app ? 'vinculada en la app' : null,
+                            ].filter(Boolean).join(' · ')}
                           </div>
                         </td>
                         <td className="td text-white/70">{r.player_name || '—'}</td>
@@ -347,10 +498,44 @@ export function RankingNovaPlayerModal({
                 </tbody>
               </table>
             </div>
-            <p className="text-[11px] text-white/40 mt-1">
-              El OVR de cada fila open ya incluye el ajuste del circuito (FEPAD −1). Las de edad no tienen OVR propio por fila.
+            <p className="text-[11px] text-white/60 mt-1">
+              El OVR de cada ranking open ya incluye los ajustes (FEPAD −1, temporada anterior −2). Los de Sub y
+              Seniors no muestran OVR por fila. Las filas atenuadas no cuentan para el OVR.
             </p>
           </div>
+
+          <MergeWithOther
+            player={player}
+            disabled={busy || dirty}
+            disabledReason={dirty ? 'Guarda o descarta los cambios antes de juntar.' : null}
+            ask={ask}
+            onMerged={(stayedId) => {
+              refresh();
+              if (stayedId !== player.id) onClose();
+            }}
+          />
+
+          {notSame.length > 0 && (
+            <div>
+              <div className="label">Marcados como personas distintas</div>
+              <ul className="space-y-1">
+                {notSame.map((n) => (
+                  <li key={n.id} className="flex items-center justify-between gap-2 text-[12.5px]">
+                    <span>{n.name || '—'} <span className="text-white/60">· OVR {formatOvr(n.ovr)}</span></span>
+                    <button
+                      type="button"
+                      className="btn-ghost !py-1 !px-2"
+                      aria-label={`Deshacer la marca con ${n.name || 'este jugador'}`}
+                      aria-disabled={busy}
+                      onClick={() => once(() => unmark.mutate(n.id))}
+                    >
+                      Deshacer
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="flex flex-wrap justify-between gap-2">
             <button
@@ -363,8 +548,13 @@ export function RankingNovaPlayerModal({
               {clear.isPending ? 'Quitando…' : 'Quitar ajuste manual'}
             </button>
             <div className="flex gap-2">
-              <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancelar</button>
-              <button className="btn-primary" disabled={!dirty || !!ovrMsg || busy}>
+              <button type="button" className="btn" onClick={() => void requestClose()} disabled={busy}>Cancelar</button>
+              <button
+                ref={saveRef}
+                className="btn-primary"
+                disabled={!save.isPending && (!dirty || !!ovrMsg)}
+                aria-disabled={save.isPending}
+              >
                 {save.isPending ? 'Guardando…' : 'Guardar cambios'}
               </button>
             </div>
@@ -372,5 +562,184 @@ export function RankingNovaPlayerModal({
         </form>
       )}
     </Modal>
+  );
+}
+
+// ============================================================================
+// Juntar con otro jugador (buscador): sirve también para nombres poco parecidos
+// ============================================================================
+
+function MergeWithOther({
+  player, disabled, disabledReason, ask, onMerged,
+}: {
+  player: RankingNovaPlayer;
+  disabled: boolean;
+  disabledReason: string | null;
+  ask: (opts: { title: string; message: React.ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean }) => Promise<boolean>;
+  onMerged: (stayedId: string) => void;
+}) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [term, setTerm] = useState('');
+  const [picked, setPicked] = useState<RankingNovaSearchPlayer | null>(null);
+  const [keepThis, setKeepThis] = useState(true);
+  const sending = useRef(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const results = useQuery({
+    queryKey: ['ranking-nova-search', term, player.gender, player.id],
+    queryFn: () => rankingNovaApi.search(term, { gender: player.gender, exclude: player.id }),
+    enabled: open && term.length >= 2,
+    networkMode: 'always',
+  });
+
+  const merge = useMutation({
+    mutationFn: () => {
+      const other = picked!;
+      return keepThis ? rankingNovaApi.merge(other.id, player.id) : rankingNovaApi.merge(player.id, other.id);
+    },
+    onSuccess: (r) => {
+      toast.success('Jugadores juntados');
+      setPicked(null);
+      setQ('');
+      setOpen(false);
+      onMerged(r.player_id);
+    },
+    onError: (e) => toast.error(e),
+    onSettled: () => { sending.current = false; },
+    networkMode: 'always',
+  });
+
+  const go = async () => {
+    if (!picked || sending.current || merge.isPending) return;
+    const stays = keepThis ? player.display_name : picked.name;
+    const goes = keepThis ? picked.name : player.display_name;
+    const ok = await ask({
+      title: 'Juntar jugadores',
+      message: (
+        <div className="space-y-2">
+          <p>
+            Las filas de <strong>{goes}</strong> pasan a <strong>{stays}</strong>. El nombre y lo que pusiste
+            a mano de {stays} mandan; del otro solo se toma lo que falte. Si alguno estaba oculto, queda oculto.
+          </p>
+          <p className="text-white/60">
+            Para deshacerlo, abre Editar y separa las filas de {goes}: vuelve a ser un jugador aparte,
+            también en las próximas temporadas.
+          </p>
+        </div>
+      ),
+      confirmLabel: 'Juntar',
+    });
+    if (!ok) return;
+    sending.current = true;
+    merge.mutate();
+  };
+
+  if (!open) {
+    return (
+      <div>
+        <button
+          type="button"
+          className="btn-ghost !py-1 !px-2 text-[12.5px]"
+          aria-disabled={disabled}
+          title={disabledReason ?? undefined}
+          onClick={() => { if (!disabled) setOpen(true); }}
+        >
+          Juntar con otro jugador…
+        </button>
+        {disabledReason && <span className="sr-only">{disabledReason}</span>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="card p-3 space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="label !mb-0">Juntar con otro jugador</div>
+        <button type="button" className="btn-ghost !py-1 !px-2 text-[12px]" onClick={() => { setOpen(false); setPicked(null); }}>
+          Cerrar
+        </button>
+      </div>
+      <input
+        className="input"
+        placeholder="Busca por nombre o apellido…"
+        aria-label="Buscar el jugador con quien juntar"
+        maxLength={80}
+        value={q}
+        onChange={(e) => { setQ(e.target.value); setPicked(null); }}
+      />
+      {term.length > 0 && term.length < 2 && <p className="text-[11.5px] text-white/60">Escribe al menos 2 letras.</p>}
+      {results.isError && (
+        <div role="alert" className="text-[12.5px] text-red-300 flex items-center gap-2">
+          No pudimos buscar. Revisa tu conexión e inténtalo de nuevo.
+          <button type="button" className="btn !py-1" onClick={() => void results.refetch()}>Reintentar</button>
+        </div>
+      )}
+      {results.data && results.data.players.length === 0 && (
+        <p className="text-[12.5px] text-white/60">Nadie coincide en {NOVA_GENDER_LABEL[player.gender].toLowerCase()}.</p>
+      )}
+      {!picked && results.data && results.data.players.length > 0 && (
+        <ul className="space-y-1 max-h-48 overflow-y-auto">
+          {results.data.players.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-2 text-[12.5px]">
+              <div className="min-w-0">
+                <div className="truncate">
+                  {p.name || '—'} <span className="text-white/60">· OVR {formatOvr(p.ovr)}{p.category_label ? ` · ${p.category_label}` : ''}</span>
+                </div>
+                <div className="text-[11px] text-white/60 truncate">
+                  {p.ranking_names.join(' · ')}{p.hidden ? ' · oculto' : ''}{!p.season_active ? ' · inactivo' : ''}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn-ghost !py-1 !px-2 shrink-0"
+                aria-label={`Elegir a ${p.name || 'este jugador'} para juntar`}
+                onClick={() => { setPicked(p); setKeepThis(true); }}
+              >
+                Elegir
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {picked && (
+        <div className="space-y-2">
+          <div className="text-[12.5px] text-white/70">¿Cuál se queda?</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {[
+              { keep: true, name: player.display_name, ovr: player.ovr },
+              { keep: false, name: picked.name, ovr: picked.ovr },
+            ].map((o) => (
+              <button
+                key={String(o.keep)}
+                type="button"
+                aria-pressed={keepThis === o.keep}
+                onClick={() => setKeepThis(o.keep)}
+                className={
+                  'rounded-md border px-3 py-2 text-left ' +
+                  (keepThis === o.keep
+                    ? 'border-white/40 bg-white/10 text-white'
+                    : 'border-line bg-night-800 text-white/70 hover:bg-night-700')
+                }
+              >
+                <div className="text-sm font-medium">{o.name || '—'}</div>
+                <div className="text-[11px] text-white/60">OVR {formatOvr(o.ovr)}{keepThis === o.keep ? ' · se queda' : ''}</div>
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn" onClick={() => setPicked(null)}>Elegir otro</button>
+            <button type="button" className="btn-primary" aria-disabled={merge.isPending} onClick={() => void go()}>
+              {merge.isPending ? 'Juntando…' : 'Juntar'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

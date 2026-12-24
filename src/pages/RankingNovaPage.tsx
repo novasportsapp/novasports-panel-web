@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   rankingNovaApi,
@@ -19,10 +19,12 @@ import {
   RankingNovaPlayerModal,
   type RankingNovaTarget,
 } from './RankingNovaPlayerModal';
+import { RankingNovaConfigSection } from './RankingNovaConfigSection';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 
 const PAGE_SIZE = 50;
 const DUP_PAGE_SIZE = 20;
+const NETWORK = { networkMode: 'always' as const };
 
 type Tab = 'male' | 'female' | 'sub' | 'seniors';
 
@@ -34,7 +36,7 @@ const TABS: Segment<Tab>[] = [
 ];
 
 /** Etiqueta corta de cada circuito para la columna. */
-const CIRCUIT_SHORT: Record<string, string> = {
+export const CIRCUIT_SHORT: Record<string, string> = {
   FEPAD: 'FEPAD',
   'PADEL +': 'Padel+',
   'BE PADEL': 'Be Padel',
@@ -51,21 +53,19 @@ function useDebounced<T>(value: T, ms = 300): T {
   return v;
 }
 
-function StatusBadge({ status }: { status: RankingNovaEntry['status'] }) {
+function VerificationBadge({ status }: { status: RankingNovaEntry['status'] }) {
   return status === 'verified' ? (
     <span className="badge border border-emerald-400/40 bg-emerald-400/10 text-emerald-300">Verificado</span>
   ) : (
-    <span className="badge border border-white/15 bg-white/[.04] text-white/60">Estimado</span>
+    <span className="badge border border-white/15 bg-white/[.04] text-white/60">Sin verificar</span>
   );
 }
 
-function ManualTag({ title }: { title: string }) {
+function ManualTag({ what }: { what: string }) {
   return (
-    <span
-      className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-nova-cyan/20 text-nova-cyan align-middle"
-      title={title}
-    >
-      MANUAL
+    <span className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-nova-cyan/20 text-nova-cyan align-middle">
+      <span aria-hidden>MANUAL</span>
+      <span className="sr-only">{what} puesto a mano</span>
     </span>
   );
 }
@@ -83,27 +83,48 @@ function Circuits({ list }: { list: string[] }) {
   );
 }
 
+function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-300 px-4 py-4">
+      <span>No pudimos cargar {what}. Revisa tu conexión e inténtalo de nuevo.</span>
+      <button type="button" className="btn !py-1.5" onClick={onRetry}>Reintentar</button>
+    </div>
+  );
+}
+
 function summaryText(s: RankingNovaRecalcSummary): string {
   const parts = [
     s.open_male != null ? `${s.open_male} hombres` : null,
     s.open_female != null ? `${s.open_female} mujeres` : null,
-    s.age_rows != null ? `${s.age_rows} filas Sub y Seniors` : null,
+    s.age_rows != null ? `${s.age_rows} en Sub y Seniors` : null,
+    s.inactive_players ? `${s.inactive_players} inactivos` : null,
   ].filter(Boolean);
-  return parts.length ? `Ranking NOVA recalculado: ${parts.join(', ')}` : 'Ranking NOVA recalculado';
+  return parts.length ? `Ranking NOVA actualizado: ${parts.join(', ')}` : 'Ranking NOVA actualizado';
+}
+
+/** Si la página quedó vacía (ocultaste o juntaste al último), vuelve a la anterior. */
+function useStepBackWhenEmpty(
+  count: number, offset: number, pageSize: number, settled: boolean, setOffset: (n: number) => void,
+) {
+  useEffect(() => {
+    if (settled && count === 0 && offset > 0) setOffset(Math.max(0, offset - pageSize));
+  }, [settled, count, offset, pageSize, setOffset]);
 }
 
 export function RankingNovaPage() {
   const [tab, setTab] = useState<Tab>('male');
-  const [gender, setGender] = useState<'' | RankingNovaGender>('');
+  const [gender, setGender] = useState<'' | RankingNovaGender>('male');
   const [bracket, setBracket] = useState('');
   const [q, setQ] = useState('');
   const [includeHidden, setIncludeHidden] = useState(false);
+  const [inactive, setInactive] = useState(false);
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<RankingNovaTarget | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
   const search = useDebounced(q.trim());
+  const recalcSending = useRef(false);
 
   const isAge = tab === 'sub' || tab === 'seniors';
 
@@ -113,9 +134,10 @@ export function RankingNovaPage() {
     age_bracket: isAge ? (bracket || undefined) : undefined,
     q: search || undefined,
     include_hidden: includeHidden || undefined,
+    inactive: inactive || undefined,
     limit: PAGE_SIZE,
     offset,
-  }), [tab, isAge, gender, bracket, search, includeHidden, offset]);
+  }), [tab, isAge, gender, bracket, search, includeHidden, inactive, offset]);
 
   // La búsqueda cambia con retraso: la página vuelve a la primera cuando llega.
   useEffect(() => { setOffset(0); }, [search]);
@@ -124,6 +146,13 @@ export function RankingNovaPage() {
     queryKey: ['ranking-nova', filter],
     queryFn: () => rankingNovaApi.list(filter),
     placeholderData: (prev) => prev,
+    ...NETWORK,
+  });
+
+  const dupCount = useQuery({
+    queryKey: ['ranking-nova-duplicates', '', 0],
+    queryFn: () => rankingNovaApi.duplicates({ limit: DUP_PAGE_SIZE, offset: 0 }),
+    ...NETWORK,
   });
 
   const recalc = useMutation({
@@ -135,23 +164,28 @@ export function RankingNovaPage() {
       qc.invalidateQueries({ queryKey: ['ranking-nova-player'] });
     },
     onError: (e) => toast.error(e),
+    onSettled: () => { recalcSending.current = false; },
+    ...NETWORK,
   });
 
   const askRecalc = async () => {
+    if (recalcSending.current || recalc.isPending) return;
     const ok = await confirm({
       title: 'Recalcular el Ranking NOVA',
       message: (
         <div className="space-y-2">
-          <p>Vuelve a armar a todos los jugadores con los tableros activos de los circuitos.</p>
+          <p>Actualiza el ranking con los últimos resultados de los circuitos.</p>
           <p className="text-white/60">
-            Los OVR, categorías, nombres y ramas puestos a mano, los ocultos, los juntes y las
-            separaciones se mantienen. También se recalcula solo después de cada importación.
+            Tus cambios no se pierden: OVR, categorías, nombres, ramas, jugadores ocultos, uniones y
+            separaciones. También se recalcula solo después de cada importación.
           </p>
         </div>
       ),
       confirmLabel: 'Recalcular',
     });
-    if (ok) recalc.mutate();
+    if (!ok) return;
+    recalcSending.current = true;
+    recalc.mutate();
   };
 
   const entries = query.data?.entries ?? [];
@@ -159,30 +193,59 @@ export function RankingNovaPage() {
   const page = Math.floor(offset / PAGE_SIZE) + 1;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasNext = offset + PAGE_SIZE < total;
+  const stale = query.isPlaceholderData;
+  // #, Jugador, [Grupo de edad], OVR, Categoría, Circuitos, Verificación, Editar
   const cols = isAge ? 8 : 7;
+  const hasFilters = !!search || includeHidden || inactive || (isAge && (!!bracket || gender !== 'male'));
+
+  useStepBackWhenEmpty(entries.length, offset, PAGE_SIZE, query.isSuccess && !query.isFetching, setOffset);
+
+  const clearFilters = () => {
+    setQ('');
+    setIncludeHidden(false);
+    setInactive(false);
+    setBracket('');
+    setGender('male');
+    setOffset(0);
+  };
 
   const changeTab = (t: Tab) => {
     setTab(t);
     setBracket('');
-    setGender('');
+    setGender('male');
     setOffset(0);
   };
+
+  // Con "Todas" las categorías de edad, un subtítulo cada vez que cambia la categoría o la rama.
+  const groupTitle = (e: RankingNovaEntry, prev: RankingNovaEntry | undefined) => {
+    if (!isAge || bracket) return null;
+    if (prev && prev.age_bracket === e.age_bracket && prev.gender === e.gender) return null;
+    return `${e.age_bracket_label ?? e.age_bracket ?? ''} · ${NOVA_GENDER_LABEL[e.gender]}`;
+  };
+
+  const dupTotal = dupCount.data?.total ?? 0;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="display">Ranking NOVA</h1>
-          <p className="text-[13px] text-white/55 mt-2 max-w-2xl">
-            Todos los jugadores de FEPAD, Padel+, Be Padel, QPT 2030 y Xperience, estén o no en la app.
-            El OVR estimado es el mejor de sus tableros open (FEPAD vale 1 menos que los privados).
-            En Sub y Seniors, quien no juega open tiene un OVR por su puesto en la categoría.
-            Lo que cambies aquí se mantiene al recalcular.
+          <p className="text-[13px] text-white/60 mt-2 max-w-2xl">
+            Todos los jugadores de FEPAD, Padel+, Be Padel, QPT 2030 y Xperience, tengan o no la app.
+            El OVR estimado es el mejor que logran en los rankings open (en FEPAD vale 1 punto menos;
+            la temporada anterior, 2 menos). En Sub y Seniors, quien no juega open recibe un OVR según
+            su puesto. Tus cambios se mantienen al recalcular.
           </p>
+          <div className="flex flex-wrap gap-4 mt-2 text-[12.5px]">
+            <a href="#posibles-repetidos" className="text-nova-cyan hover:underline">
+              Posibles repetidos{dupTotal ? ` (${dupTotal})` : ''}
+            </a>
+            <a href="#configuracion" className="text-nova-cyan hover:underline">Configuración</a>
+          </div>
         </div>
         <button
           className="btn-primary shrink-0"
-          disabled={recalc.isPending}
+          aria-disabled={recalc.isPending}
           onClick={() => void askRecalc()}
         >
           {recalc.isPending ? 'Recalculando…' : 'Recalcular'}
@@ -193,7 +256,7 @@ export function RankingNovaPage() {
 
       {/* Filtros */}
       <div className="card p-4 flex flex-wrap gap-3 items-end">
-        <div className="flex-1 min-w-[240px]">
+        <div className="flex-1 min-w-[220px]">
           <label className="label" htmlFor="nova-q">Buscar</label>
           <div className="relative">
             <IconSearch size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
@@ -210,7 +273,7 @@ export function RankingNovaPage() {
         {isAge && (
           <>
             <div className="min-w-[150px]">
-              <label className="label" htmlFor="nova-bracket">Categoría de edad</label>
+              <label className="label" htmlFor="nova-bracket">Grupo de edad</label>
               <select
                 id="nova-bracket"
                 className="input"
@@ -231,121 +294,164 @@ export function RankingNovaPage() {
                 value={gender}
                 onChange={(e) => { setGender(e.target.value as '' | RankingNovaGender); setOffset(0); }}
               >
-                <option value="">Las dos</option>
                 <option value="male">Hombres</option>
                 <option value="female">Mujeres</option>
+                <option value="">Ambas</option>
               </select>
             </div>
           </>
         )}
-        <label className="inline-flex items-center gap-2 text-[13px] text-white/70 select-none cursor-pointer pb-2">
-          <input
-            type="checkbox"
-            checked={includeHidden}
-            onChange={(e) => { setIncludeHidden(e.target.checked); setOffset(0); }}
-          />
-          Mostrar ocultos
-        </label>
+        <div className="flex flex-col gap-1 pb-1">
+          <label className="inline-flex items-center gap-2 text-[13px] text-white/70 select-none cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeHidden}
+              onChange={(e) => { setIncludeHidden(e.target.checked); setOffset(0); }}
+            />
+            Mostrar ocultos
+          </label>
+          <label className="inline-flex items-center gap-2 text-[13px] text-white/70 select-none cursor-pointer">
+            <input
+              type="checkbox"
+              checked={inactive}
+              onChange={(e) => { setInactive(e.target.checked); setOffset(0); }}
+            />
+            Solo inactivos
+          </label>
+        </div>
       </div>
 
+      {inactive && (
+        <div className="text-[12.5px] text-amber-300/90 bg-amber-400/[.07] border border-amber-400/20 rounded-lg px-3 py-2">
+          Inactivos: no aparecen en las dos últimas temporadas de ningún circuito, así que no salen en el
+          ranking. No se borran; puedes reactivarlos desde Editar.
+        </div>
+      )}
+
+      <p className="text-[12px] text-white/60">
+        OVR en blanco = estimado · OVR en celeste con MANUAL = puesto por ti · Verificado = un admin confirmó su cuenta en la app.
+      </p>
+
       {/* Tabla */}
-      <div className="card overflow-x-auto">
+      <div className={'card overflow-x-auto transition-opacity ' + (stale ? 'opacity-50' : '')} aria-busy={query.isFetching}>
+        {stale && <div className="sr-only" role="status">Cargando…</div>}
         <table className="w-full">
           <thead className="bg-white/[.02]">
             <tr>
               <th className="th w-14">#</th>
-              <th className="th">Jugador</th>
-              {isAge && <th className="th w-24">Edad</th>}
+              <th className="th min-w-[160px]">Jugador</th>
+              {isAge && <th className="th w-28">Grupo de edad</th>}
               <th className="th w-20 text-right">OVR</th>
-              <th className="th w-32">Categoría</th>
-              <th className="th">Circuitos</th>
-              <th className="th w-28">Estado</th>
+              <th className="th w-28">Categoría</th>
+              <th className="th hidden md:table-cell">Circuitos</th>
+              <th className="th w-28 hidden md:table-cell">Verificación</th>
               <th className="th w-24 text-right"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
             {query.isPending && <SkeletonRows rows={10} cols={cols} />}
-            {query.isError && (
-              <tr><td className="td text-red-300" colSpan={cols}>{(query.error as Error).message}</td></tr>
+            {query.isError && !query.data && (
+              <tr><td colSpan={cols}><LoadError what="el ranking" onRetry={() => void query.refetch()} /></td></tr>
             )}
-            {!query.isPending && !query.isError && entries.length === 0 && (
+            {query.isSuccess && !stale && entries.length === 0 && offset === 0 && (
               <tr><td colSpan={cols}>
-                <EmptyState
-                  compact
-                  title="Sin jugadores en este tablero"
-                  hint={search
-                    ? 'Nadie coincide con la búsqueda. Prueba con otro nombre o apellido.'
-                    : 'Si acabas de cargar rankings, presiona Recalcular.'}
-                />
+                {hasFilters ? (
+                  <EmptyState
+                    compact
+                    title="No hay jugadores con estos filtros."
+                    action={<button type="button" className="btn" onClick={clearFilters}>Limpiar filtros</button>}
+                  />
+                ) : (
+                  <EmptyState compact title="Sin jugadores en este tablero" hint="Si acabas de cargar rankings, presiona Recalcular." />
+                )}
               </td></tr>
             )}
-            {entries.map((e) => (
-              <tr
-                key={`${e.player_id}-${e.age_bracket ?? 'open'}`}
-                className={'hover:bg-white/[.02] ' + (e.hidden ? 'opacity-50' : '')}
-              >
-                <td className="td text-white/45 tabular-nums font-mono text-[12px]">
-                  {e.position ?? '—'}
-                </td>
-                <td className="td">
-                  <div className="font-medium">
-                    {e.display_name || '—'}
-                    {e.hidden && <span className="ml-2 text-[11px] text-amber-300/80">oculto</span>}
-                  </div>
-                  {(() => {
-                    const notes = [
-                      isAge ? NOVA_GENDER_LABEL[e.gender] : null,
-                      e.gender_is_manual ? 'rama puesta a mano' : null,
-                      e.linked_in_app && e.status !== 'verified' ? 'vinculado en la app, sin verificar' : null,
-                    ].filter(Boolean);
-                    return notes.length ? <div className="text-[11px] text-white/45">{notes.join(' · ')}</div> : null;
-                  })()}
-                </td>
-                {isAge && (
-                  <td className="td text-white/70">
-                    <div>{e.age_bracket_label ?? '—'}</div>
-                    {e.best_position != null && (
-                      <div className="text-[11px] text-white/45">puesto {e.best_position}</div>
+            {entries.map((e, i) => {
+              const title = groupTitle(e, entries[i - 1]);
+              const name = e.display_name || 'Jugador';
+              return (
+                <Fragment key={`${e.player_id}-${e.age_bracket ?? 'open'}`}>
+                  {title && (
+                    <tr>
+                      <td colSpan={cols} className="td bg-white/[.03] text-[12px] font-semibold text-white/70">{title}</td>
+                    </tr>
+                  )}
+                  <tr className={'hover:bg-white/[.02] ' + (e.hidden ? 'opacity-60' : '')}>
+                    <td className="td text-white/60 tabular-nums font-mono text-[12px]">
+                      {e.position ?? '—'}
+                    </td>
+                    <td className="td min-w-[160px]">
+                      <div className="font-medium">
+                        {name}
+                        {e.hidden && <span className="ml-2 text-[11px] text-amber-300/90">oculto</span>}
+                        {!e.season_active && <span className="ml-2 text-[11px] text-amber-300/90">inactivo</span>}
+                      </div>
+                      {(() => {
+                        const notes = [
+                          isAge && bracket ? NOVA_GENDER_LABEL[e.gender] : null,
+                          e.gender_is_manual ? 'rama puesta a mano' : null,
+                          e.manual_active ? 'reactivado a mano' : null,
+                          e.linked_in_app && e.status !== 'verified' ? 'vinculado en la app, sin verificar' : null,
+                        ].filter(Boolean);
+                        return notes.length ? <div className="text-[11px] text-white/60">{notes.join(' · ')}</div> : null;
+                      })()}
+                    </td>
+                    {isAge && (
+                      <td className="td text-white/70">
+                        <div>{e.age_bracket_label ?? '—'}</div>
+                        {e.best_position != null && (
+                          <div className="text-[11px] text-white/60">
+                            puesto {e.best_position}{e.bracket_season === 'previous' ? ' · temp. anterior' : ''}
+                          </div>
+                        )}
+                      </td>
                     )}
-                  </td>
-                )}
-                <td className="td text-right">
-                  <span className={'font-bold tabular-nums text-[14px] ' + (e.ovr_is_manual ? 'text-nova-cyan' : 'text-white')}>
-                    {formatOvr(e.ovr)}
-                  </span>
-                  {e.ovr_is_manual && <ManualTag title={`Puesto a mano. Estimado: ${formatOvr(e.estimated_ovr ?? e.bracket_ovr)}`} />}
-                  {isAge && !e.ovr_is_manual && e.has_open && (
-                    <div className="text-[10px] text-white/40">del open</div>
-                  )}
-                </td>
-                <td className="td text-white/75">
-                  {e.category ? (NOVA_CATEGORY_LABEL[e.category] ?? e.category_label ?? e.category) : (
-                    <span className="text-white/30">{isAge && !e.has_open ? 'Sin open' : '—'}</span>
-                  )}
-                  {e.category_is_manual && <ManualTag title="Categoría puesta a mano" />}
-                </td>
-                <td className="td"><Circuits list={e.circuits} /></td>
-                <td className="td"><StatusBadge status={e.status} /></td>
-                <td className="td text-right">
-                  <button
-                    className="btn-ghost !px-2 !py-1"
-                    onClick={() => setEditing({ id: e.player_id, name: e.display_name || 'Jugador' })}
-                  >
-                    <IconEdit size={14} /> Editar
-                  </button>
-                </td>
-              </tr>
-            ))}
+                    <td className="td text-right">
+                      <span className={'font-bold tabular-nums text-[14px] ' + (e.ovr_is_manual ? 'text-nova-cyan' : 'text-white')}>
+                        {formatOvr(e.ovr)}
+                      </span>
+                      {e.ovr_is_manual && <ManualTag what="OVR" />}
+                      {!e.ovr_is_manual && e.has_open && e.estimated_season === 'previous' && (
+                        <div className="text-[10px] text-white/60">temp. anterior</div>
+                      )}
+                      {isAge && !e.ovr_is_manual && e.has_open && (
+                        <div className="text-[10px] text-white/60">del open</div>
+                      )}
+                    </td>
+                    <td className="td text-white/75">
+                      {e.category ? (NOVA_CATEGORY_LABEL[e.category] ?? e.category_label ?? e.category) : (
+                        <span className="text-white/40">{isAge && !e.has_open ? 'Sin open' : '—'}</span>
+                      )}
+                      {e.category_is_manual && <ManualTag what="Categoría" />}
+                    </td>
+                    <td className="td hidden md:table-cell"><Circuits list={e.circuits} /></td>
+                    <td className="td hidden md:table-cell"><VerificationBadge status={e.status} /></td>
+                    <td className="td text-right">
+                      <button
+                        className="btn-ghost !px-2 !py-1"
+                        aria-label={`Editar a ${name}`}
+                        onClick={() => setEditing({ id: e.player_id, name })}
+                      >
+                        <IconEdit size={14} /> <span aria-hidden>Editar</span>
+                      </button>
+                    </td>
+                  </tr>
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
+        {query.isError && query.data && (
+          <LoadError what="el ranking" onRetry={() => void query.refetch()} />
+        )}
       </div>
 
       {/* Paginación */}
       {total > 0 && (
-        <div className="flex items-center justify-between text-[13px] text-white/50">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-white/60">
           <span>
             Página {page} de {pages} · {total} {total === 1 ? 'jugador' : 'jugadores'}
-            {query.isFetching && !query.isPending && ' · actualizando…'}
+            {stale && ' · cargando…'}
           </span>
           {(hasNext || offset > 0) && (
             <div className="flex gap-2">
@@ -364,7 +470,9 @@ export function RankingNovaPage() {
         </div>
       )}
 
-      <DuplicatesSection />
+      <DuplicatesSection onOpenPlayer={setEditing} />
+
+      <RankingNovaConfigSection />
 
       <RankingNovaPlayerModal target={editing} onClose={() => setEditing(null)} />
     </div>
@@ -375,42 +483,63 @@ export function RankingNovaPage() {
 // Posibles repetidos
 // ============================================================================
 
-function DuplicatesSection() {
+function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarget) => void }) {
   const [gender, setGender] = useState<'' | RankingNovaGender>('');
   const [offset, setOffset] = useState(0);
   const [merging, setMerging] = useState<RankingNovaCandidate | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
+  const sending = useRef(false);
 
   const query = useQuery({
     queryKey: ['ranking-nova-duplicates', gender, offset],
     queryFn: () => rankingNovaApi.duplicates({ gender: gender || undefined, limit: DUP_PAGE_SIZE, offset }),
     placeholderData: (prev) => prev,
+    ...NETWORK,
   });
 
   const notSame = useMutation({
     mutationFn: (c: RankingNovaCandidate) => rankingNovaApi.markNotSame(c.a.id, c.b.id),
     onSuccess: () => {
-      toast.success('Marcados como personas distintas');
+      toast.success('Marcados como personas distintas. Puedes deshacerlo desde Editar.');
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
+      qc.invalidateQueries({ queryKey: ['ranking-nova-player'] });
     },
     onError: (e) => toast.error(e),
+    onSettled: () => { sending.current = false; },
+    ...NETWORK,
   });
+
+  const askNotSame = async (c: RankingNovaCandidate) => {
+    if (sending.current || notSame.isPending) return;
+    const ok = await confirm({
+      title: '¿Son personas distintas?',
+      message: <p>{c.a.name} y {c.b.name} no volverán a aparecer como posibles repetidos.</p>,
+      confirmLabel: 'Sí, son distintas',
+    });
+    if (!ok) return;
+    sending.current = true;
+    notSame.mutate(c);
+  };
 
   const list = query.data?.candidates ?? [];
   const total = query.data?.total ?? 0;
   const hasNext = offset + DUP_PAGE_SIZE < total;
+  const stale = query.isPlaceholderData;
+
+  useStepBackWhenEmpty(list.length, offset, DUP_PAGE_SIZE, query.isSuccess && !query.isFetching, setOffset);
 
   return (
-    <section className="space-y-3">
+    <section id="posibles-repetidos" className="space-y-3 scroll-mt-20">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[16px] font-semibold" style={{ letterSpacing: '-0.01em' }}>
             Posibles repetidos{total ? ` (${total})` : ''}
           </h2>
-          <p className="text-[12.5px] text-white/50 mt-1 max-w-2xl">
+          <p className="text-[12.5px] text-white/60 mt-1 max-w-2xl">
             Jugadores de la misma rama con nombres parecidos. Júntalos si son la misma persona; si no,
-            márcalos para que no vuelvan a aparecer.
+            márcalos como distintos para que no vuelvan a aparecer.
           </p>
         </div>
         <div className="min-w-[140px]">
@@ -421,57 +550,56 @@ function DuplicatesSection() {
             value={gender}
             onChange={(e) => { setGender(e.target.value as '' | RankingNovaGender); setOffset(0); }}
           >
-            <option value="">Las dos</option>
+            <option value="">Ambas</option>
             <option value="male">Hombres</option>
             <option value="female">Mujeres</option>
           </select>
         </div>
       </div>
 
-      <div className="card overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-white/[.02]">
-            <tr>
-              <th className="th">Jugador A</th>
-              <th className="th">Jugador B</th>
-              <th className="th w-24">Rama</th>
-              <th className="th w-20 text-right">Parecido</th>
-              <th className="th w-64 text-right"><span className="sr-only">Acciones</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {query.isPending && <SkeletonRows rows={4} cols={5} />}
-            {query.isError && (
-              <tr><td className="td text-red-300" colSpan={5}>{(query.error as Error).message}</td></tr>
-            )}
-            {!query.isPending && !query.isError && list.length === 0 && (
-              <tr><td colSpan={5}>
-                <EmptyState compact title="No hay posibles repetidos" hint="Todo en orden por ahora." />
-              </td></tr>
-            )}
-            {list.map((c) => {
-              const pending = notSame.isPending && notSame.variables?.a.id === c.a.id && notSame.variables?.b.id === c.b.id;
-              return (
-                <tr key={`${c.a.id}-${c.b.id}`} className="hover:bg-white/[.02]">
-                  <td className="td"><CandidateCell side={c.a} /></td>
-                  <td className="td"><CandidateCell side={c.b} /></td>
-                  <td className="td text-white/70">{NOVA_GENDER_LABEL[c.gender]}</td>
-                  <td className="td text-right tabular-nums text-white/70">{Math.round(c.similarity * 100)} %</td>
-                  <td className="td">
-                    <div className="flex justify-end gap-1">
-                      <button className="btn-ghost !px-2 !py-1" onClick={() => setMerging(c)} disabled={pending}>
-                        Juntar
-                      </button>
-                      <button className="btn-ghost !px-2 !py-1" onClick={() => notSame.mutate(c)} disabled={pending}>
-                        {pending ? 'Guardando…' : 'No son la misma persona'}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className={'space-y-2 transition-opacity ' + (stale ? 'opacity-50' : '')} aria-busy={query.isFetching}>
+        {query.isPending && <div className="card p-4 text-sm text-white/60">Cargando…</div>}
+        {query.isError && !query.data && (
+          <div className="card"><LoadError what="los posibles repetidos" onRetry={() => void query.refetch()} /></div>
+        )}
+        {query.isSuccess && !stale && list.length === 0 && offset === 0 && (
+          <div className="card"><EmptyState compact title="No hay posibles repetidos" hint="Todo en orden por ahora." /></div>
+        )}
+        {list.map((c) => {
+          const pending = notSame.isPending && notSame.variables?.a.id === c.a.id && notSame.variables?.b.id === c.b.id;
+          return (
+            <div key={`${c.a.id}-${c.b.id}`} className="card p-3 flex flex-col lg:flex-row lg:items-center gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 min-w-0">
+                <CandidateCell side={c.a} onOpen={onOpenPlayer} />
+                <CandidateCell side={c.b} onOpen={onOpenPlayer} />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 lg:justify-end shrink-0">
+                <span className="text-[12px] text-white/60 tabular-nums">
+                  {NOVA_GENDER_LABEL[c.gender]} · {Math.round(c.similarity * 100)} % parecido
+                </span>
+                <button
+                  className="btn-ghost !px-2 !py-1"
+                  aria-label={`Juntar a ${c.a.name} y ${c.b.name}`}
+                  onClick={() => setMerging(c)}
+                  disabled={pending}
+                >
+                  Juntar
+                </button>
+                <button
+                  className="btn-ghost !px-2 !py-1"
+                  aria-label={`${c.a.name} y ${c.b.name} no son la misma persona`}
+                  onClick={() => void askNotSame(c)}
+                  aria-disabled={pending}
+                >
+                  {pending ? 'Guardando…' : 'No son la misma persona'}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+        {query.isError && query.data && (
+          <div className="card"><LoadError what="los posibles repetidos" onRetry={() => void query.refetch()} /></div>
+        )}
       </div>
 
       {(hasNext || offset > 0) && (
@@ -490,14 +618,33 @@ function DuplicatesSection() {
   );
 }
 
-function CandidateCell({ side }: { side: RankingNovaCandidate['a'] }) {
+function CandidateCell({ side, onOpen }: { side: RankingNovaCandidate['a']; onOpen: (t: RankingNovaTarget) => void }) {
+  const name = side.name || 'Jugador';
   return (
-    <div>
-      <div className="font-medium">{side.name || '—'}</div>
-      <div className="text-[11px] text-white/45 mt-0.5 flex flex-wrap items-center gap-1">
-        <span>OVR {formatOvr(side.ovr)}</span>
-        {side.circuits.map((c) => <span key={c}>· {CIRCUIT_SHORT[c] ?? c}</span>)}
+    <div className="min-w-0">
+      <div className="font-medium truncate">
+        {name}
+        {side.has_manual && <ManualTag what="Algún dato" />}
+        {!side.season_active && <span className="ml-2 text-[11px] text-amber-300/90">inactivo</span>}
       </div>
+      <div className="text-[11.5px] text-white/60 mt-0.5">
+        OVR {formatOvr(side.ovr)}
+        {side.category_label ? ` · ${side.category_label}` : ''}
+        {side.circuits.length ? ` · ${side.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ')}` : ''}
+      </div>
+      {side.ranking_names.length > 0 && (
+        <div className="text-[11.5px] text-white/60 truncate" title={side.ranking_names.join(' · ')}>
+          En los rankings: {side.ranking_names.join(' · ')}
+        </div>
+      )}
+      <button
+        type="button"
+        className="text-[11.5px] text-nova-cyan hover:underline mt-0.5"
+        aria-label={`Ver las filas de ${name}`}
+        onClick={() => onOpen({ id: side.id, name })}
+      >
+        Ver filas
+      </button>
     </div>
   );
 }
@@ -506,8 +653,10 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
   const [keep, setKeep] = useState<'a' | 'b'>('a');
   const qc = useQueryClient();
   const toast = useToast();
+  const sending = useRef(false);
+  const submitRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => { if (candidate) setKeep('a'); }, [candidate]);
+  useEffect(() => { if (candidate) { setKeep('a'); sending.current = false; } }, [candidate]);
 
   const merge = useMutation({
     mutationFn: () => {
@@ -519,22 +668,36 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
       toast.success('Jugadores juntados');
       qc.invalidateQueries({ queryKey: ['ranking-nova'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
+      qc.invalidateQueries({ queryKey: ['ranking-nova-player'] });
       onClose();
     },
     onError: (e) => toast.error(e),
+    onSettled: () => { sending.current = false; },
+    ...NETWORK,
   });
 
   const sides = candidate ? ([['a', candidate.a], ['b', candidate.b]] as const) : [];
+  const stays = candidate ? (keep === 'a' ? candidate.a : candidate.b) : null;
+  const goes = candidate ? (keep === 'a' ? candidate.b : candidate.a) : null;
 
   return (
     <Modal open={!!candidate} onClose={onClose} title="Juntar jugadores" closeDisabled={merge.isPending}>
       {candidate && (
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); merge.mutate(); }}>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (sending.current || merge.isPending) return;
+            sending.current = true;
+            submitRef.current?.focus();
+            merge.mutate();
+          }}
+        >
           <p className="text-sm text-white/70">
-            Las filas de los dos quedan en un solo jugador. Elige cuál se queda: su nombre y sus
-            datos puestos a mano mandan; del otro solo se toma lo que a este le falte.
+            Las filas de los dos quedan en un solo jugador. Elige cuál se queda: su nombre y lo que
+            pusiste a mano mandan; del otro solo se toma lo que le falte. Si alguno estaba oculto, queda oculto.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="¿Cuál se queda?">
             {sides.map(([k, s]) => (
               <button
                 key={k}
@@ -550,20 +713,21 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
                 }
               >
                 <div className="text-sm font-medium">{s.name || '—'}</div>
-                <div className="text-[11px] text-white/50 mt-0.5">
-                  OVR {formatOvr(s.ovr)} · {s.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ') || 'sin circuitos'}
+                <div className="text-[11px] text-white/60 mt-0.5">
+                  OVR {formatOvr(s.ovr)}{s.category_label ? ` · ${s.category_label}` : ''} · {s.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ') || 'sin circuitos'}
                 </div>
                 {keep === k && <div className="text-[11px] text-nova-cyan mt-1">Se queda</div>}
               </button>
             ))}
           </div>
-          <p className="text-[11.5px] text-white/45">
-            Se mantiene al recalcular y en las próximas temporadas. Si te equivocas, separa las filas
-            desde Editar.
+          <p className="text-[12px] text-white/60">
+            Se mantiene al recalcular y en las próximas temporadas. Para deshacerlo, abre Editar en
+            {' '}{stays?.name} y separa las filas de {goes?.name}: vuelve a ser un jugador aparte, también
+            en las próximas temporadas.
           </p>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn" onClick={onClose} disabled={merge.isPending}>Cancelar</button>
-            <button className="btn-primary" disabled={merge.isPending}>
+            <button ref={submitRef} className="btn-primary" aria-disabled={merge.isPending}>
               {merge.isPending ? 'Juntando…' : 'Juntar'}
             </button>
           </div>
