@@ -31,7 +31,8 @@ export function useRankingNovaConfig() {
 /** Ajuste de FEPAD y castigo de temporada, con los valores de siempre mientras carga. */
 export function useRankingNovaRules() {
   const cfg = useRankingNovaConfig().data;
-  const fepad = cfg?.circuits.find((c) => c.family_label === 'FEPAD')?.ovr_adjust ?? -1;
+  // Desde la 158 el ajuste por circuito es 0: la diferencia de FEPAD está en la fórmula.
+  const fepad = cfg?.circuits.find((c) => c.family_label === 'FEPAD')?.ovr_adjust ?? 0;
   const penalty = cfg?.previous_season_penalty ?? 2;
   return { fepad, penalty };
 }
@@ -99,7 +100,6 @@ export function RankingNovaConfigSection() {
               <thead className="bg-white/[.02]">
                 <tr>
                   <th className="th">Circuito</th>
-                  <th className="th w-36">Puntos que suma o resta</th>
                   <th className="th w-56">Temporada actual</th>
                   <th className="th w-24">Cuenta en el ranking</th>
                   <th className="th w-28 text-right"><span className="sr-only">Guardar</span></th>
@@ -112,11 +112,8 @@ export function RankingNovaConfigSection() {
               </tbody>
             </table>
             <p className="text-[11.5px] text-white/60 px-4 py-3 border-t border-white/[.06]">
-              {fepad && fepad.ovr_adjust !== 0
-                ? `FEPAD en ${signed(fepad.ovr_adjust)} significa que cada resultado de FEPAD vale ${Math.abs(fepad.ovr_adjust)} ${Math.abs(fepad.ovr_adjust) === 1 ? 'punto' : 'puntos'} ${fepad.ovr_adjust < 0 ? 'menos' : 'más'}. `
-                : ''}
-              0 = sin cambio. Vale en open y en Sub y Seniors: en todos, el OVR por puesto sale de la misma
-              fórmula que usa la app, y después se suma o resta esto.
+              FEPAD vale 1 menos que los circuitos privados: va dentro de la fórmula de la app (el #1 de FEPAD
+              es 87 y el de un circuito, 88), igual en open y en Sub y Seniors.
             </p>
           </div>
 
@@ -153,8 +150,10 @@ function CircuitRow({
     setActive(circuit.is_active);
   }, [circuit]);
 
+  // El ajuste por circuito ya no se edita (158): se manda tal cual está.
+  void setAdjust;
   const adjustN = intOrNull(adjust);
-  const adjustBad = adjustN == null || adjustN < -20 || adjustN > 20;
+  const adjustBad = false;
   const seasonN = season === '' ? null : Number(season);
   const dirty = adjustN !== circuit.ovr_adjust || seasonN !== circuit.current_season || active !== circuit.is_active;
 
@@ -231,19 +230,6 @@ function CircuitRow({
             ? circuit.seasons.map((s) => `${s.season} (${s.boards} ${s.boards === 1 ? 'ranking' : 'rankings'})`).join(' · ')
             : 'Sin rankings activos'}
         </div>
-      </td>
-      <td className="td">
-        <input
-          className="input w-20"
-          type="text"
-          inputMode="text"
-          maxLength={3}
-          aria-label={`Puntos que suma o resta ${name}`}
-          aria-invalid={adjustBad}
-          value={adjust}
-          onChange={(e) => setAdjust(e.target.value)}
-        />
-        {adjustBad && <div className="text-[11px] text-amber-300 mt-1">Un número entero entre −20 y +20.</div>}
       </td>
       <td className="td">
         <select

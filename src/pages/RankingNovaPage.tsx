@@ -210,7 +210,7 @@ export function RankingNovaPage() {
       const kind = v.wasFixed ? 'fijado' : v.app ? 'calculado' : 'estimado';
       const before = ` (antes ${formatOvr(v.before)}, ${kind})`;
       // Con cuenta en la app, el cambio fue en el OVR de la app.
-      const label = ovrContextLabel(v.ctx);
+      const label = v.app && r.player.app?.adult ? 'OVR' : ovrContextLabel(v.ctx);
       const now = v.ctx === 'open' ? r.player.app?.open_ovr ?? r.player.ovr : r.player.app?.category_ovr;
       toast.success(v.app
         ? v.value == null
@@ -569,7 +569,8 @@ export function RankingNovaPage() {
                         }}
                       >
                         {/* Las notas del estimado no aplican al OVR de la app ni al manual. */}
-                        {!e.ovr_is_manual && !ovrFromApp(e) && (isAge ? e.bracket_season === 'previous' : e.has_open && e.estimated_season === 'previous') && (
+                        {/* En Sub / Seniors «temp. anterior» ya va junto al puesto: no se repite. */}
+                        {!isAge && !e.ovr_is_manual && !ovrFromApp(e) && e.has_open && e.estimated_season === 'previous' && (
                           <div className="text-[10px] text-white/60">temp. anterior</div>
                         )}
                       </RankingNovaOvrCell>
@@ -586,7 +587,7 @@ export function RankingNovaPage() {
                       <button
                         className="btn-ghost !px-2 !py-1"
                         aria-label={`Editar a ${name}`}
-                        onClick={() => setEditing({ id: e.player_id, name })}
+                        onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e) })}
                       >
                         <IconEdit size={14} /> <span aria-hidden className="hidden sm:inline">Editar</span>
                       </button>

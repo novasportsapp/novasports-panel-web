@@ -142,7 +142,7 @@ export function UserOvrModal({
       >
         <div className="text-xs text-white/60">
           {user?.card_ovr != null && (
-            <>En su tarjeta (y en el Ranking NOVA): <span className="text-white font-semibold">{formatOvr(user.card_ovr)}</span> · </>
+            <>En su tarjeta (y en Sub / Seniors del Ranking NOVA): <span className="text-white font-semibold">{formatOvr(user.card_ovr)}</span> · </>
           )}
           OVR general: <span className="text-white">{formatOvr(user?.overall_rating)}</span>
           {user?.overall_rating_override != null && (
@@ -161,7 +161,8 @@ export function UserOvrModal({
             onChange={(e) => setOvr(e.target.value.replace(/[^0-9]/g, ''))}
           />
           <p className="text-[11px] mt-1 text-white/60">
-            Fija el OVR general y el de su categoría, así su tarjeta y el Ranking NOVA muestran este número.
+            Fija el OVR general y el de su categoría: su tarjeta y Sub / Seniors muestran este número. En un
+            juvenil o senior, el OVR open (Hombres / Mujeres) no cambia; en un adulto es el mismo número.
             Eliminar el override los vuelve a calcular.
           </p>
         </div>

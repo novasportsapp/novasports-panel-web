@@ -72,7 +72,11 @@ export function RankingNovaOvrCell({
   const fromApp = ovrFromApp(entry);
   const fixed = ovrIsFixed(entry);
   const ctx = ovrContextOf(entry);
-  const ctxLabel = ovrContextLabel(ctx);
+  // Adulto con cuenta: el open y el de categoría son el mismo número (y el de su tarjeta).
+  const adultApp = fromApp && entry.app_adult === true;
+  const ctxLabel = adultApp ? 'OVR' : ovrContextLabel(ctx);
+  // El estimado que corresponde a esta fila: el de categoría en Sub / Seniors.
+  const estimate = ctx === 'category' ? entry.bracket_ovr : entry.estimated_ovr;
 
   useEffect(() => {
     if (!editing) return;
@@ -119,7 +123,11 @@ export function RankingNovaOvrCell({
         message: (
           <p>
             Esto cambia el {ctxLabel} de {name} en la app: de {formatOvr(entry.ovr)} a {value}. Quedará fijado.
-            {ctx === 'open' ? ' Es el número de los tableros open (Hombres / Mujeres).' : ' Es el número de su categoría de edad (Sub / Seniors).'}
+            {adultApp
+              ? ' Es el de su tarjeta y el de todos sus tableros.'
+              : ctx === 'open'
+                ? ' Es el número de los tableros open (Hombres / Mujeres). Su tarjeta no cambia.'
+                : ' Es el número de su categoría de edad (Sub / Seniors) y el de su tarjeta.'}
           </p>
         ),
         confirmLabel: 'Cambiar',
@@ -128,7 +136,6 @@ export function RankingNovaOvrCell({
       if (!ok) { onCancel(true); return; }  // el foco vuelve a la celda, también tras salir del campo
     }
     if (value === null) {
-      const estimate = entry.estimated_ovr ?? entry.bracket_ovr;
       const ok = await confirm(fromApp ? {
         title: `Quitar el ${ctxLabel} fijado en la app`,
         message: (
@@ -158,7 +165,9 @@ export function RankingNovaOvrCell({
   if (editing) {
     // Sub y Seniors: el OVR de categoría vale en todas sus categorías de edad.
     const scope = fromApp
-      ? `${ctxLabel}: se cambia también en la app${isAge ? ', en todas sus categorías' : ''}`
+      ? adultApp
+        ? 'OVR: se cambia también en la app y en su tarjeta'
+        : `${ctxLabel}: se cambia también en la app${isAge ? ', en todas sus categorías' : '. Su tarjeta no cambia'}`
       : isAge ? 'OVR de categoría: vale en todas sus categorías' : 'OVR open';
     const describedBy = [error ? errorId : null, scope ? scopeId : null].filter(Boolean).join(' ') || undefined;
     return (
@@ -178,13 +187,13 @@ export function RankingNovaOvrCell({
             inputMode="numeric"
             maxLength={2}
             autoComplete="off"
-            aria-label={`OVR de ${name}`}
+            aria-label={`${ctxLabel} de ${name}`}
             aria-invalid={!!error || undefined}
             aria-describedby={describedBy}
             aria-busy={saving || undefined}
             readOnly={saving}
             value={draft}
-            placeholder={!fromApp && entry.estimated_ovr != null ? formatOvr(entry.estimated_ovr) : undefined}
+            placeholder={!fromApp && estimate != null ? formatOvr(estimate) : undefined}
             onChange={(ev) => { setDraft(ev.target.value); setError(null); }}
             onKeyDown={(ev) => {
               if (ev.key === 'Enter') { ev.preventDefault(); void commit(true); }
@@ -220,7 +229,7 @@ export function RankingNovaOvrCell({
           'border border-white/10 hover:border-white/30 hover:bg-white/[.06] focus-visible:border-nova-cyan ' +
           'whitespace-nowrap cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed'
         }
-        aria-label={`Cambiar OVR de ${name}, ahora ${formatOvr(entry.ovr)}`}
+        aria-label={`Cambiar ${ctxLabel} de ${name}, ahora ${formatOvr(entry.ovr)}`}
         aria-describedby={describedBy}
         aria-disabled={locked || undefined}
         title={locked ? 'Espera a que se guarde el otro OVR' : undefined}
