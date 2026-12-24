@@ -15,7 +15,7 @@ export function AppLayout() {
   return (
     <div className="min-h-screen flex flex-col">
       <header className="chrome">
-        <div className="max-w-[1400px] mx-auto px-6 h-[52px] flex items-center gap-6">
+        <div className="max-w-[1400px] mx-auto px-6 min-h-[52px] flex flex-wrap md:flex-nowrap items-center gap-x-6">
           <Link to="/rankings" className="flex items-baseline gap-3 group shrink-0">
             <span
               className="font-semibold text-[14px]"
@@ -28,7 +28,7 @@ export function AppLayout() {
             </span>
           </Link>
 
-          <nav className="flex items-center gap-0.5 ml-2 min-w-0 overflow-x-auto">
+          <nav className="flex flex-1 min-w-0 flex-wrap items-center gap-0.5 py-1.5 order-last basis-full -mx-3 md:order-none md:basis-auto md:mx-0 md:ml-2">
             <TopNav to="/leaderboard">Leaderboard</TopNav>
             <TopNav to="/ranking-nova">Ranking NOVA</TopNav>
             <TopNav to="/rankings">Rankings</TopNav>

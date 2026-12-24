@@ -186,14 +186,18 @@ input[type="radio"] {
     flex: none;
   }
   .btn:hover { background: var(--surface-3); border-color: var(--line-strong); }
-  .btn:active:not(:disabled),
-  .btn-primary:active:not(:disabled),
-  .btn-danger:active:not(:disabled),
-  .btn-ghost:active:not(:disabled) { transform: scale(0.975); }
+  .btn:active:not(:disabled):not([aria-disabled="true"]),
+  .btn-primary:active:not(:disabled):not([aria-disabled="true"]),
+  .btn-danger:active:not(:disabled):not([aria-disabled="true"]),
+  .btn-ghost:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.975); }
   .btn:disabled,
   .btn-primary:disabled,
   .btn-danger:disabled,
-  .btn-ghost:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-ghost:disabled,
+  .btn[aria-disabled="true"],
+  .btn-primary[aria-disabled="true"],
+  .btn-danger[aria-disabled="true"],
+  .btn-ghost[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 
   .btn-primary {
     background: #ffffff;

@@ -5,6 +5,7 @@ import { Modal } from '@/ui/Modal';
 import { useToast } from '@/ui/Toast';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
+import { signed, useRankingNovaRules } from './RankingNovaConfigSection';
 import type {
   RankingNovaGender, RankingNovaManualPatch, RankingNovaPlayer, RankingNovaSearchPlayer, RankingNovaSeasonStatus,
 } from '@/types';
@@ -28,12 +29,14 @@ export const NOVA_GENDER_LABEL: Record<RankingNovaGender, string> = {
   female: 'Mujeres',
 };
 
-export const SEASON_LABEL: Record<RankingNovaSeasonStatus, string> = {
-  current: 'Temporada actual',
-  previous: 'Temporada anterior (−2)',
-  old: 'Temporada vieja',
-  future: 'Temporada que aún no cuenta',
-};
+export function seasonLabel(status: RankingNovaSeasonStatus, penalty: number): string {
+  switch (status) {
+    case 'current': return 'Temporada actual';
+    case 'previous': return `Temporada anterior (${signed(-penalty)})`;
+    case 'old': return 'Temporada vieja';
+    default: return 'Temporada que aún no cuenta';
+  }
+}
 
 export type RankingNovaTarget = { id: string; name: string };
 
@@ -95,6 +98,7 @@ export function RankingNovaPlayerModal({
   const sending = useRef(false);
   const saveRef = useRef<HTMLButtonElement>(null);
   const ovrHelpId = useId();
+  const { fepad, penalty } = useRankingNovaRules();
 
   const detail = useQuery({
     queryKey: ['ranking-nova-player', target?.id],
@@ -312,7 +316,7 @@ export function RankingNovaPlayerModal({
                 {player.estimated_category && (
                   <> · {NOVA_CATEGORY_LABEL[player.estimated_category] ?? player.estimated_category}</>
                 )}
-                {player.estimated_season === 'previous' && <> · de la temporada anterior (−2)</>}
+                {player.estimated_season === 'previous' && <> · de la temporada anterior ({signed(-penalty)})</>}
               </div>
             ) : (
               <div>
@@ -336,7 +340,7 @@ export function RankingNovaPlayerModal({
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
               {player.manual_active
                 ? <span className="text-white/70">Lo reactivaste a mano.</span>
-                : <span className="text-white/70">Puedes reactivarlo para que vuelva a salir con su último OVR (con −2).</span>}
+                : <span className="text-white/70">Puedes reactivarlo para que vuelva a salir con su último OVR (con {signed(-penalty)}).</span>}
               <button
                 type="button"
                 className="btn-ghost !py-1 !px-2"
@@ -346,6 +350,7 @@ export function RankingNovaPlayerModal({
               >
                 {reactivate.isPending ? 'Guardando…' : player.manual_active ? 'Quitar reactivación' : 'Reactivar'}
               </button>
+              {dirty && <span className="text-[11.5px] text-amber-300">Guarda o descarta los cambios primero.</span>}
             </div>
           )}
 
@@ -481,7 +486,7 @@ export function RankingNovaPlayerModal({
                           <div className="text-[11px] text-white/60">
                             {[
                               r.age_bracket_label,
-                              r.season_status ? SEASON_LABEL[r.season_status] : null,
+                              r.season_status ? seasonLabel(r.season_status, penalty) : null,
                               r.season_year == null ? 'sin temporada' : null,
                               r.pinned ? 'fijada a mano' : null,
                               r.verified ? 'verificada en la app' : r.linked_in_app ? 'vinculada en la app' : null,
@@ -499,8 +504,8 @@ export function RankingNovaPlayerModal({
               </table>
             </div>
             <p className="text-[11px] text-white/60 mt-1">
-              El OVR de cada ranking open ya incluye los ajustes (FEPAD −1, temporada anterior −2). Los de Sub y
-              Seniors no muestran OVR por fila. Las filas atenuadas no cuentan para el OVR.
+              El OVR de cada ranking open ya incluye los ajustes (FEPAD {signed(fepad)}, temporada anterior {signed(-penalty)}).
+              Los de Sub y Seniors no muestran OVR por fila. Las filas atenuadas no cuentan para el OVR.
             </p>
           </div>
 
@@ -541,8 +546,9 @@ export function RankingNovaPlayerModal({
             <button
               type="button"
               className="btn-ghost"
-              disabled={!player.has_manual || busy}
-              onClick={() => void askClear()}
+              disabled={!player.has_manual && !clear.isPending}
+              aria-disabled={busy}
+              onClick={() => { if (!busy) void askClear(); }}
               title={player.has_manual ? undefined : 'No tiene ajuste manual'}
             >
               {clear.isPending ? 'Quitando…' : 'Quitar ajuste manual'}
@@ -569,6 +575,18 @@ export function RankingNovaPlayerModal({
 // Juntar con otro jugador (buscador): sirve también para nombres poco parecidos
 // ============================================================================
 
+function SideSummary({ name, ovr, circuits, names }: { name: string | null; ovr: number | null; circuits: string[]; names: string[] }) {
+  return (
+    <>
+      <div className="text-sm font-medium">{name || '—'}</div>
+      <div className="text-[11px] text-white/60">
+        OVR {formatOvr(ovr)}{circuits.length ? ` · ${circuits.join(', ')}` : ''}
+      </div>
+      {names.length > 0 && <div className="text-[11px] text-white/60">En los rankings: {names.join(' · ')}</div>}
+    </>
+  );
+}
+
 function MergeWithOther({
   player, disabled, disabledReason, ask, onMerged,
 }: {
@@ -585,11 +603,24 @@ function MergeWithOther({
   const [picked, setPicked] = useState<RankingNovaSearchPlayer | null>(null);
   const [keepThis, setKeepThis] = useState(true);
   const sending = useRef(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const firstChoiceRef = useRef<HTMLButtonElement>(null);
+  // A dónde va el foco después de abrir, elegir o volver a buscar.
+  const [focusTo, setFocusTo] = useState<'search' | 'choice' | 'opener' | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setTerm(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
+
+  useEffect(() => {
+    if (!focusTo) return;
+    if (focusTo === 'search') searchRef.current?.focus();
+    if (focusTo === 'choice') firstChoiceRef.current?.focus();
+    if (focusTo === 'opener') openerRef.current?.focus();
+    setFocusTo(null);
+  }, [focusTo, open, picked]);
 
   const results = useQuery({
     queryKey: ['ranking-nova-search', term, player.gender, player.id],
@@ -615,21 +646,35 @@ function MergeWithOther({
     networkMode: 'always',
   });
 
+  const thisSide = { name: player.display_name, ovr: player.ovr, circuits: player.circuits, names: player.ranking_names };
+
   const go = async () => {
-    if (!picked || sending.current || merge.isPending) return;
-    const stays = keepThis ? player.display_name : picked.name;
-    const goes = keepThis ? picked.name : player.display_name;
+    if (disabled || !picked || sending.current || merge.isPending) return;
+    const otherSide = { name: picked.name, ovr: picked.ovr, circuits: picked.circuits, names: picked.ranking_names };
+    const stays = keepThis ? thisSide : otherSide;
+    const goes = keepThis ? otherSide : thisSide;
     const ok = await ask({
       title: 'Juntar jugadores',
       message: (
-        <div className="space-y-2">
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="rounded-md border border-white/40 bg-white/10 px-3 py-2">
+              <div className="text-[11px] text-nova-cyan mb-1">Se queda</div>
+              <SideSummary {...stays} />
+            </div>
+            <div className="rounded-md border border-line px-3 py-2">
+              <div className="text-[11px] text-white/60 mb-1">Pasa al otro</div>
+              <SideSummary {...goes} />
+            </div>
+          </div>
           <p>
-            Las filas de <strong>{goes}</strong> pasan a <strong>{stays}</strong>. El nombre y lo que pusiste
-            a mano de {stays} mandan; del otro solo se toma lo que falte. Si alguno estaba oculto, queda oculto.
+            Las filas de <strong>{goes.name}</strong> pasan a <strong>{stays.name}</strong>. El nombre y lo que pusiste
+            a mano de {stays.name} mandan; del otro solo se toma lo que falte. Si alguno estaba oculto, queda oculto.
           </p>
           <p className="text-white/60">
-            Para deshacerlo, abre Editar y separa las filas de {goes}: vuelve a ser un jugador aparte,
-            también en las próximas temporadas.
+            Para deshacerlo, abre Editar y separa las filas de {goes.name}: vuelve a ser un jugador aparte,
+            también en las próximas temporadas. Los ajustes a mano de {goes.name} no vuelven solos (OVR,
+            categoría, nombre y rama). Anótalos antes de juntar.
           </p>
         </div>
       ),
@@ -642,17 +687,21 @@ function MergeWithOther({
 
   if (!open) {
     return (
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <button
+          ref={openerRef}
           type="button"
           className="btn-ghost !py-1 !px-2 text-[12.5px]"
           aria-disabled={disabled}
-          title={disabledReason ?? undefined}
-          onClick={() => { if (!disabled) setOpen(true); }}
+          onClick={() => {
+            if (disabled) return;
+            setOpen(true);
+            setFocusTo('search');
+          }}
         >
           Juntar con otro jugador…
         </button>
-        {disabledReason && <span className="sr-only">{disabledReason}</span>}
+        {disabledReason && <span className="text-[11.5px] text-amber-300">{disabledReason}</span>}
       </div>
     );
   }
@@ -661,16 +710,24 @@ function MergeWithOther({
     <div className="card p-3 space-y-3">
       <div className="flex items-center justify-between">
         <div className="label !mb-0">Juntar con otro jugador</div>
-        <button type="button" className="btn-ghost !py-1 !px-2 text-[12px]" onClick={() => { setOpen(false); setPicked(null); }}>
+        <button
+          type="button"
+          className="btn-ghost !py-1 !px-2 text-[12px]"
+          onClick={() => { setOpen(false); setPicked(null); setFocusTo('opener'); }}
+        >
           Cerrar
         </button>
       </div>
+      {disabledReason && <p className="text-[11.5px] text-amber-300" role="status">{disabledReason}</p>}
       <input
+        ref={searchRef}
         className="input"
         placeholder="Busca por nombre o apellido…"
         aria-label="Buscar el jugador con quien juntar"
         maxLength={80}
         value={q}
+        // Enter aquí no envía el formulario del editor.
+        onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
         onChange={(e) => { setQ(e.target.value); setPicked(null); }}
       />
       {term.length > 0 && term.length < 2 && <p className="text-[11.5px] text-white/60">Escribe al menos 2 letras.</p>}
@@ -699,7 +756,7 @@ function MergeWithOther({
                 type="button"
                 className="btn-ghost !py-1 !px-2 shrink-0"
                 aria-label={`Elegir a ${p.name || 'este jugador'} para juntar`}
-                onClick={() => { setPicked(p); setKeepThis(true); }}
+                onClick={() => { setPicked(p); setKeepThis(true); setFocusTo('choice'); }}
               >
                 Elegir
               </button>
@@ -709,14 +766,15 @@ function MergeWithOther({
       )}
       {picked && (
         <div className="space-y-2">
-          <div className="text-[12.5px] text-white/70">¿Cuál se queda?</div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="text-[12.5px] text-white/70" id="nova-merge-keep">¿Cuál se queda?</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-labelledby="nova-merge-keep">
             {[
-              { keep: true, name: player.display_name, ovr: player.ovr },
-              { keep: false, name: picked.name, ovr: picked.ovr },
-            ].map((o) => (
+              { keep: true, side: thisSide },
+              { keep: false, side: { name: picked.name, ovr: picked.ovr, circuits: picked.circuits, names: picked.ranking_names } },
+            ].map((o, i) => (
               <button
                 key={String(o.keep)}
+                ref={i === 0 ? firstChoiceRef : undefined}
                 type="button"
                 aria-pressed={keepThis === o.keep}
                 onClick={() => setKeepThis(o.keep)}
@@ -727,14 +785,14 @@ function MergeWithOther({
                     : 'border-line bg-night-800 text-white/70 hover:bg-night-700')
                 }
               >
-                <div className="text-sm font-medium">{o.name || '—'}</div>
-                <div className="text-[11px] text-white/60">OVR {formatOvr(o.ovr)}{keepThis === o.keep ? ' · se queda' : ''}</div>
+                <SideSummary {...o.side} />
+                {keepThis === o.keep && <div className="text-[11px] text-nova-cyan mt-1">Se queda</div>}
               </button>
             ))}
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" className="btn" onClick={() => setPicked(null)}>Elegir otro</button>
-            <button type="button" className="btn-primary" aria-disabled={merge.isPending} onClick={() => void go()}>
+            <button type="button" className="btn" onClick={() => { setPicked(null); setFocusTo('search'); }}>Elegir otro</button>
+            <button type="button" className="btn-primary" aria-disabled={disabled || merge.isPending} onClick={() => void go()}>
               {merge.isPending ? 'Juntando…' : 'Juntar'}
             </button>
           </div>

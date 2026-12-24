@@ -19,7 +19,7 @@ import {
   RankingNovaPlayerModal,
   type RankingNovaTarget,
 } from './RankingNovaPlayerModal';
-import { RankingNovaConfigSection } from './RankingNovaConfigSection';
+import { RankingNovaConfigSection, signed, useRankingNovaRules } from './RankingNovaConfigSection';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 
 const PAGE_SIZE = 50;
@@ -125,6 +125,7 @@ export function RankingNovaPage() {
   const confirm = useConfirm();
   const search = useDebounced(q.trim());
   const recalcSending = useRef(false);
+  const { fepad, penalty } = useRankingNovaRules();
 
   const isAge = tab === 'sub' || tab === 'seniors';
 
@@ -218,7 +219,8 @@ export function RankingNovaPage() {
 
   // Con "Todas" las categorías de edad, un subtítulo cada vez que cambia la categoría o la rama.
   const groupTitle = (e: RankingNovaEntry, prev: RankingNovaEntry | undefined) => {
-    if (!isAge || bracket) return null;
+    // Mientras llegan los datos nuevos, los subtítulos de la pestaña anterior confundirían.
+    if (!isAge || bracket || stale) return null;
     if (prev && prev.age_bracket === e.age_bracket && prev.gender === e.gender) return null;
     return `${e.age_bracket_label ?? e.age_bracket ?? ''} · ${NOVA_GENDER_LABEL[e.gender]}`;
   };
@@ -232,8 +234,9 @@ export function RankingNovaPage() {
           <h1 className="display">Ranking NOVA</h1>
           <p className="text-[13px] text-white/60 mt-2 max-w-2xl">
             Todos los jugadores de FEPAD, Padel+, Be Padel, QPT 2030 y Xperience, tengan o no la app.
-            El OVR estimado es el mejor que logran en los rankings open (en FEPAD vale 1 punto menos;
-            la temporada anterior, 2 menos). En Sub y Seniors, quien no juega open recibe un OVR según
+            El OVR estimado es el mejor que logran en los rankings open (
+            {fepad !== 0 && <>en FEPAD vale {Math.abs(fepad)} {Math.abs(fepad) === 1 ? 'punto' : 'puntos'} {fepad < 0 ? 'menos' : 'más'}; </>}
+            la temporada anterior, {penalty} menos). En Sub y Seniors, quien no juega open recibe un OVR según
             su puesto. Tus cambios se mantienen al recalcular.
           </p>
           <div className="flex flex-wrap gap-4 mt-2 text-[12.5px]">
@@ -333,7 +336,7 @@ export function RankingNovaPage() {
       </p>
 
       {/* Tabla */}
-      <div className={'card overflow-x-auto transition-opacity ' + (stale ? 'opacity-50' : '')} aria-busy={query.isFetching}>
+      <div className={'card overflow-x-auto transition-opacity ' + (stale ? 'opacity-50 pointer-events-none' : '')} aria-busy={query.isFetching}>
         {stale && <div className="sr-only" role="status">Cargando…</div>}
         <table className="w-full">
           <thead className="bg-white/[.02]">
@@ -345,7 +348,7 @@ export function RankingNovaPage() {
               <th className="th w-28">Categoría</th>
               <th className="th hidden md:table-cell">Circuitos</th>
               <th className="th w-28 hidden md:table-cell">Verificación</th>
-              <th className="th w-24 text-right"><span className="sr-only">Acciones</span></th>
+              <th className="th w-24 text-right sticky right-0 bg-night-900 md:static md:bg-transparent"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
@@ -359,6 +362,7 @@ export function RankingNovaPage() {
                   <EmptyState
                     compact
                     title="No hay jugadores con estos filtros."
+                    hint={search && !inactive ? 'Si no lo encuentras, prueba «Solo inactivos».' : undefined}
                     action={<button type="button" className="btn" onClick={clearFilters}>Limpiar filtros</button>}
                   />
                 ) : (
@@ -426,7 +430,7 @@ export function RankingNovaPage() {
                     </td>
                     <td className="td hidden md:table-cell"><Circuits list={e.circuits} /></td>
                     <td className="td hidden md:table-cell"><VerificationBadge status={e.status} /></td>
-                    <td className="td text-right">
+                    <td className="td text-right sticky right-0 bg-night-900 md:static md:bg-transparent">
                       <button
                         className="btn-ghost !px-2 !py-1"
                         aria-label={`Editar a ${name}`}
@@ -716,6 +720,9 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
                 <div className="text-[11px] text-white/60 mt-0.5">
                   OVR {formatOvr(s.ovr)}{s.category_label ? ` · ${s.category_label}` : ''} · {s.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ') || 'sin circuitos'}
                 </div>
+                {s.ranking_names.length > 0 && (
+                  <div className="text-[11px] text-white/60">En los rankings: {s.ranking_names.join(' · ')}</div>
+                )}
                 {keep === k && <div className="text-[11px] text-nova-cyan mt-1">Se queda</div>}
               </button>
             ))}
@@ -723,7 +730,8 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
           <p className="text-[12px] text-white/60">
             Se mantiene al recalcular y en las próximas temporadas. Para deshacerlo, abre Editar en
             {' '}{stays?.name} y separa las filas de {goes?.name}: vuelve a ser un jugador aparte, también
-            en las próximas temporadas.
+            en las próximas temporadas. Los ajustes a mano de {goes?.name} no vuelven solos (OVR, categoría,
+            nombre y rama). Anótalos antes de juntar.
           </p>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn" onClick={onClose} disabled={merge.isPending}>Cancelar</button>
