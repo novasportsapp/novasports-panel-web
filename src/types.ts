@@ -666,7 +666,18 @@ export type RankingNovaEntry = {
   age_bracket: string | null;
   age_bracket_label: string | null;
   ovr: number | null;
+  /** true solo si el OVR que se ve es el manual del ranking (no el de la app). */
   ovr_is_manual: boolean;
+  /** De dónde sale `ovr`. Falta si el backend es anterior a la migración 157. */
+  ovr_source?: RankingNovaOvrSource | null;
+  /** OVR manual guardado en el ranking (no se usa mientras tenga cuenta en la app). */
+  manual_ovr?: number | null;
+  /** Tiene cuenta en la app (vínculo verificado): su OVR es el de la app. */
+  app_athlete_id?: string | null;
+  app_user_id?: string | null;
+  app_ovr?: number | null;
+  /** El OVR de la app está fijado a mano (Usuarios → OVR o desde aquí). */
+  app_ovr_override?: boolean;
   estimated_ovr: number | null;
   /** De qué temporada sale el OVR estimado. */
   estimated_season: RankingNovaSeasonStatus | null;
@@ -690,6 +701,18 @@ export type RankingNovaEntry = {
 
 export type RankingNovaSeasonStatus = 'current' | 'previous' | 'old' | 'future';
 
+/** app = athletes.overall_rating (tiene cuenta) · manual = puesto en el ranking · estimated / bracket = calculado. */
+export type RankingNovaOvrSource = 'app' | 'manual' | 'estimated' | 'bracket';
+
+/** Cuenta en la app de un jugador del Ranking NOVA. */
+export type RankingNovaApp = {
+  athlete_id: string;
+  user_id: string;
+  ovr: number | null;
+  /** El OVR de la app está fijado a mano. */
+  ovr_override: boolean;
+};
+
 export type RankingNovaListResult = {
   group: RankingNovaGroup;
   inactive: boolean;
@@ -707,6 +730,9 @@ export type RankingNovaPlayer = {
   gender_is_manual: boolean;
   ovr: number | null;
   ovr_is_manual: boolean;
+  ovr_source?: RankingNovaOvrSource | null;
+  /** null = no tiene cuenta en la app. Con cuenta, el OVR es el de la app. */
+  app?: RankingNovaApp | null;
   estimated_ovr: number | null;
   category: string | null;
   category_label: string | null;

@@ -20,7 +20,7 @@ import {
   type RankingNovaTarget,
 } from './RankingNovaPlayerModal';
 import { RankingNovaConfigSection, signed, useRankingNovaRules } from './RankingNovaConfigSection';
-import { ManualTag, RankingNovaOvrCell } from './RankingNovaOvrCell';
+import { ManualTag, RankingNovaOvrCell, ovrFromApp } from './RankingNovaOvrCell';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 
 const PAGE_SIZE = 50;
@@ -201,11 +201,16 @@ export function RankingNovaPage() {
   });
 
   const saveOvr = useMutation({
-    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null }) =>
+    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean }) =>
       rankingNovaApi.update(v.id, { manual_ovr: v.value }),
-    onSuccess: async (_r, v) => {
+    onSuccess: async (r, v) => {
       const before = ` (antes ${formatOvr(v.before)})`;
-      toast.success(v.value == null ? `${v.name} vuelve al OVR estimado${before}` : `OVR de ${v.name}: ${v.value}${before}`);
+      // Con cuenta en la app, el cambio fue en el OVR de la app.
+      toast.success(v.app
+        ? v.value == null
+          ? `${v.name}: la app vuelve a calcular su OVR (ahora ${formatOvr(r.player.ovr)})`
+          : `OVR de ${v.name} en la app y en el ranking: ${v.value}${before}`
+        : v.value == null ? `${v.name} vuelve al OVR estimado${before}` : `OVR de ${v.name}: ${v.value}${before}`);
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
       // El puesto puede cambiar: el campo sigue con el spinner hasta que llega la lista nueva.
@@ -227,10 +232,10 @@ export function RankingNovaPage() {
     ...NETWORK,
   });
 
-  const submitOvr = (key: string, id: string, name: string, value: number | null, before: number | null) => {
+  const submitOvr = (key: string, id: string, name: string, value: number | null, before: number | null, app: boolean) => {
     if (ovrSending.current || saveOvr.isPending) return;
     ovrSending.current = true;
-    saveOvr.mutate({ key, id, name, value, before });
+    saveOvr.mutate({ key, id, name, value, before, app });
   };
 
   const cancelOvr = (key: string, refocus: boolean) => {
@@ -414,9 +419,11 @@ export function RankingNovaPage() {
       )}
 
       <p className="text-[12px] text-white/60">
-        OVR en blanco = estimado · OVR en celeste con MANUAL = puesto por ti · Verificado = un admin confirmó su cuenta en la app.
+        OVR en blanco = estimado · OVR en celeste con MANUAL = puesto por ti · APP = tiene cuenta y es su OVR de la app
+        (el mismo de Usuarios) · Verificado = un admin confirmó su cuenta en la app.
         <br />
         Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
+        Si dice APP, el cambio se aplica también en la app.
       </p>
 
       {/* Tabla */}
@@ -515,17 +522,18 @@ export function RankingNovaPage() {
                         locked={saveOvr.isPending}
                         onStart={() => startOvr(rowKey)}
                         onCancel={(refocus) => cancelOvr(rowKey, refocus)}
-                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value, e.ovr)}
+                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value, e.ovr, ovrFromApp(e))}
                         onInvalidChange={(invalid) => { if (ovrEditing === rowKey) ovrInvalid.current = invalid; }}
                         buttonRef={(el) => {
                           if (el) ovrButtons.current.set(rowKey, el);
                           else ovrButtons.current.delete(rowKey);
                         }}
                       >
-                        {!e.ovr_is_manual && e.has_open && e.estimated_season === 'previous' && (
+                        {/* Las notas del estimado no aplican al OVR de la app ni al manual. */}
+                        {!e.ovr_is_manual && !ovrFromApp(e) && e.has_open && e.estimated_season === 'previous' && (
                           <div className="text-[10px] text-white/60">temp. anterior</div>
                         )}
-                        {isAge && !e.ovr_is_manual && e.has_open && (
+                        {isAge && !e.ovr_is_manual && !ovrFromApp(e) && e.has_open && (
                           <div className="text-[10px] text-white/60">del open</div>
                         )}
                       </RankingNovaOvrCell>

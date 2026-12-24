@@ -8,7 +8,21 @@ import type { RankingNovaEntry } from '@/types';
  * Celda del OVR en la tabla del Ranking NOVA: un botón que se vuelve un campo
  * para cambiar el OVR manual sin abrir el editor. Enter o salir del campo
  * guarda, Escape cancela. Vacío = quitar el OVR manual (pide confirmación).
+ *
+ * Con cuenta en la app (app_athlete_id), el OVR es el de la app: lleva la
+ * etiqueta APP y cambiarlo aquí lo cambia en la app (override, igual que
+ * Usuarios → OVR). Vacío quita ese override.
  */
+
+/** Tiene cuenta en la app: su OVR es el de la app. */
+export function ovrFromApp(entry: Pick<RankingNovaEntry, 'app_athlete_id'>): boolean {
+  return !!entry.app_athlete_id;
+}
+
+/** El OVR está fijado a mano: el override de la app o el manual del ranking. */
+export function ovrIsFixed(entry: Pick<RankingNovaEntry, 'app_athlete_id' | 'app_ovr_override' | 'ovr_is_manual'>): boolean {
+  return ovrFromApp(entry) ? entry.app_ovr_override === true : entry.ovr_is_manual;
+}
 export function RankingNovaOvrCell({
   entry, name, rowKey, isAge, editing, saving, locked, onStart, onCancel, onSubmit, onInvalidChange, buttonRef, children,
 }: {
@@ -45,6 +59,8 @@ export function RankingNovaOvrCell({
   const scopeId = useId();
   const manualId = useId();
   const lockId = useId();
+  const fromApp = ovrFromApp(entry);
+  const fixed = ovrIsFixed(entry);
 
   useEffect(() => {
     if (!editing) return;
@@ -80,12 +96,22 @@ export function RankingNovaOvrCell({
     if (msg) { setError(msg); return; }
     const value = raw === '' ? null : Number(raw);
     const current = entry.ovr != null ? Math.round(Number(entry.ovr)) : null;
-    // Sin cambios: el mismo número, o vacío cuando no tiene OVR manual.
-    if (value === null ? !entry.ovr_is_manual : value === current) { cancel(byKey); return; }
+    // Sin cambios: el mismo número, o vacío cuando no está fijado a mano.
+    if (value === null ? !fixed : value === current) { cancel(byKey); return; }
     done.current = true;
     if (value === null) {
       const estimate = entry.estimated_ovr ?? entry.bracket_ovr;
-      const ok = await confirm({
+      const ok = await confirm(fromApp ? {
+        title: 'Quitar el OVR fijado en la app',
+        message: (
+          <p>
+            {name} tiene cuenta en la app. Se quita el OVR que se fijó a mano y la app lo vuelve a calcular.
+            El cambio se aplica también en la app (es el mismo OVR de Usuarios → OVR).
+          </p>
+        ),
+        confirmLabel: 'Quitar OVR',
+        danger: true,
+      } : {
         title: 'Quitar el OVR manual',
         message: (
           <p>
@@ -102,7 +128,10 @@ export function RankingNovaOvrCell({
   };
 
   if (editing) {
-    const describedBy = [error ? errorId : null, isAge ? scopeId : null].filter(Boolean).join(' ') || undefined;
+    const scope = fromApp
+      ? isAge ? 'Se cambia también en la app y en todas las pestañas' : 'Se cambia también en la app'
+      : isAge ? 'Cambia su OVR en todas las pestañas' : null;
+    const describedBy = [error ? errorId : null, scope ? scopeId : null].filter(Boolean).join(' ') || undefined;
     return (
       <div className="flex flex-col items-end">
         <div className="relative inline-block">
@@ -126,7 +155,7 @@ export function RankingNovaOvrCell({
             aria-busy={saving || undefined}
             readOnly={saving}
             value={draft}
-            placeholder={entry.estimated_ovr != null ? formatOvr(entry.estimated_ovr) : undefined}
+            placeholder={!fromApp && entry.estimated_ovr != null ? formatOvr(entry.estimated_ovr) : undefined}
             onChange={(ev) => { setDraft(ev.target.value); setError(null); }}
             onKeyDown={(ev) => {
               if (ev.key === 'Enter') { ev.preventDefault(); void commit(true); }
@@ -141,16 +170,17 @@ export function RankingNovaOvrCell({
             Escribe de 1{'\u00a0'}a{'\u00a0'}99
           </span>
         )}
-        {isAge && (
-          <span id={scopeId} className="block text-[10.5px] leading-tight text-white/60 mt-1 text-right">
-            Cambia su OVR en todas las pestañas
+        {scope && (
+          <span id={scopeId} className={'block text-[10.5px] leading-tight mt-1 text-right ' + (fromApp ? 'text-nova-violet' : 'text-white/60')}>
+            {scope}
           </span>
         )}
       </div>
     );
   }
 
-  const describedBy = [entry.ovr_is_manual ? manualId : null, locked ? lockId : null].filter(Boolean).join(' ') || undefined;
+  const tagged = fromApp || entry.ovr_is_manual;
+  const describedBy = [tagged ? manualId : null, locked ? lockId : null].filter(Boolean).join(' ') || undefined;
   return (
     <>
       <button
@@ -167,10 +197,12 @@ export function RankingNovaOvrCell({
         title={locked ? 'Espera a que se guarde el otro OVR' : undefined}
         onClick={start}
       >
-        <span className={'font-bold tabular-nums text-[14px] ' + (entry.ovr_is_manual ? 'text-nova-cyan' : 'text-white')}>
+        <span className={'font-bold tabular-nums text-[14px] ' + (fixed ? 'text-nova-cyan' : 'text-white')}>
           {formatOvr(entry.ovr)}
         </span>
-        {entry.ovr_is_manual && <ManualTag what="OVR" id={manualId} />}
+        {fromApp
+          ? <AppTag fixed={fixed} id={manualId} />
+          : entry.ovr_is_manual && <ManualTag what="OVR" id={manualId} />}
         {locked && <span id={lockId} className="sr-only">Espera a que se guarde el otro OVR</span>}
       </button>
       {children}
@@ -183,6 +215,24 @@ export function ManualTag({ what, id }: { what: string; id?: string }) {
     <span className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-nova-cyan/20 text-nova-cyan align-middle">
       <span aria-hidden>MANUAL</span>
       <span id={id} className="sr-only">{what} puesto a mano</span>
+    </span>
+  );
+}
+
+/**
+ * El OVR es el de la app (tiene cuenta). En lugar de MANUAL: cambiarlo aquí
+ * lo cambia en la app.
+ */
+export function AppTag({ fixed, id }: { fixed: boolean; id?: string }) {
+  return (
+    <span
+      className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-nova-violet/20 text-nova-violet align-middle"
+      title={fixed ? 'OVR de la app, fijado a mano. Cambiarlo aquí lo cambia en la app.' : 'OVR de la app. Cambiarlo aquí lo cambia en la app.'}
+    >
+      <span aria-hidden>APP</span>
+      <span id={id} className="sr-only">
+        {fixed ? 'OVR de la app, fijado a mano; cambiarlo aquí lo cambia en la app' : 'OVR de la app; cambiarlo aquí lo cambia en la app'}
+      </span>
     </span>
   );
 }

@@ -50,9 +50,19 @@ type Form = {
   hidden: boolean;
 };
 
+/**
+ * El OVR fijado a mano que edita el campo. Con cuenta en la app es el override
+ * de la app (vacío = la app lo calcula); sin cuenta, el manual del ranking.
+ */
+export function fixedOvr(p: Pick<RankingNovaPlayer, 'app' | 'manual_ovr'>): number | null {
+  if (p.app) return p.app.ovr_override ? p.app.ovr : null;
+  return p.manual_ovr;
+}
+
 function formFrom(p: RankingNovaPlayer): Form {
+  const ovr = fixedOvr(p);
   return {
-    ovr: p.manual_ovr != null ? String(p.manual_ovr) : '',
+    ovr: ovr != null ? String(ovr) : '',
     category: p.manual_category ?? '',
     name: p.manual_display_name ?? '',
     gender: p.manual_gender ?? '',
@@ -64,7 +74,8 @@ function formFrom(p: RankingNovaPlayer): Form {
 function diff(p: RankingNovaPlayer, f: Form): RankingNovaManualPatch {
   const patch: RankingNovaManualPatch = {};
   const ovr = f.ovr.trim() === '' ? null : Number(f.ovr);
-  if (ovr !== p.manual_ovr) patch.manual_ovr = ovr;
+  // Con cuenta en la app, manual_ovr llega al backend y cambia el OVR de la app.
+  if (ovr !== fixedOvr(p)) patch.manual_ovr = ovr;
   const category = f.category || null;
   if (category !== p.manual_category) patch.manual_category = category;
   const name = f.name.replace(/\s+/g, ' ').trim() || null;
@@ -246,13 +257,22 @@ export function RankingNovaPlayerModal({
   };
 
   const askClear = async () => {
+    const appFixed = !!player?.app?.ovr_override;
     const ok = await ask({
       title: 'Quitar el ajuste manual',
       message: (
-        <p>
-          Se borran el OVR, la categoría, el nombre y la rama que pusiste. El jugador vuelve a lo
-          estimado. Si está oculto, seguirá oculto.
-        </p>
+        <div className="space-y-2">
+          <p>
+            Se borran el OVR, la categoría, el nombre y la rama que pusiste. El jugador vuelve a lo
+            estimado. Si está oculto, seguirá oculto.
+          </p>
+          {appFixed && (
+            <p className="text-nova-violet">
+              Tiene cuenta en la app: también se quita el OVR fijado a mano en la app, y la app lo
+              vuelve a calcular.
+            </p>
+          )}
+        </div>
       ),
       confirmLabel: 'Quitar ajuste',
       danger: true,
@@ -331,6 +351,13 @@ export function RankingNovaPlayerModal({
                 {bracketEstimate.season_status === 'previous' ? ', temporada anterior' : ''})
               </div>
             )}
+            {player.app && (
+              <div className="text-nova-violet">
+                Tiene cuenta en la app: su OVR es el de la app,{' '}
+                <strong>{formatOvr(player.app.ovr)}</strong>
+                {player.app.ovr_override ? ' (fijado a mano)' : ' (calculado por la app)'}. Es el mismo de Usuarios → OVR.
+              </div>
+            )}
             <div>
               {player.circuits.join(', ') || 'Sin circuitos en las temporadas que cuentan'}
               {' · '}{player.entry_count === 1 ? '1 fila' : `${player.entry_count} filas`}
@@ -362,7 +389,9 @@ export function RankingNovaPlayerModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="label" htmlFor="nova-ovr">OVR manual</label>
+              <label className="label" htmlFor="nova-ovr">
+                {player.app ? <>OVR <span className="text-nova-violet">(el de la app)</span></> : 'OVR manual'}
+              </label>
               <input
                 id="nova-ovr"
                 ref={ovrRef}
@@ -372,7 +401,9 @@ export function RankingNovaPlayerModal({
                 inputMode="numeric"
                 maxLength={2}
                 autoComplete="off"
-                placeholder={`Estimado: ${formatOvr(player.estimated_ovr ?? bracketEstimate?.bracket_ovr)}`}
+                placeholder={player.app
+                  ? `En la app: ${formatOvr(player.app.ovr)}`
+                  : `Estimado: ${formatOvr(player.estimated_ovr ?? bracketEstimate?.bracket_ovr)}`}
                 value={form.ovr}
                 readOnly={busy}
                 aria-invalid={!!ovrMsg}
@@ -380,8 +411,15 @@ export function RankingNovaPlayerModal({
                 onChange={(e) => set('ovr', e.target.value)}
               />
               <p id={ovrHelpId} className={'text-[11px] mt-1 ' + (ovrMsg ? 'text-amber-300' : 'text-white/60')}>
-                {ovrMsg ?? 'Déjalo vacío para usar el estimado. El OVR que escribas vale en todas las pestañas donde salga este jugador.'}
+                {ovrMsg ?? (player.app
+                  ? 'Lo que escribas se aplica también en la app (igual que Usuarios → OVR) y vale en todas las pestañas. Déjalo vacío para que la app lo calcule.'
+                  : 'Déjalo vacío para usar el estimado. El OVR que escribas vale en todas las pestañas donde salga este jugador.')}
               </p>
+              {player.app && player.manual_ovr != null && (
+                <p className="text-[11px] mt-1 text-white/50">
+                  El OVR manual que tenía en el ranking ({formatOvr(player.manual_ovr)}) no se usa mientras tenga cuenta.
+                </p>
+              )}
             </div>
             <div>
               <label className="label" htmlFor="nova-cat">Categoría</label>
@@ -553,10 +591,10 @@ export function RankingNovaPlayerModal({
             <button
               type="button"
               className="btn-ghost"
-              disabled={!player.has_manual && !clear.isPending}
+              disabled={!player.has_manual && !player.app?.ovr_override && !clear.isPending}
               aria-disabled={busy}
               onClick={() => { if (!busy) void askClear(); }}
-              title={player.has_manual ? undefined : 'No tiene ajuste manual'}
+              title={player.has_manual || player.app?.ovr_override ? undefined : 'No tiene ajuste manual'}
             >
               {clear.isPending ? 'Quitando…' : 'Quitar ajuste manual'}
             </button>
