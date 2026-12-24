@@ -84,8 +84,9 @@ export function UsersPage() {
         <h1 className="display">Usuarios</h1>
         <p className="text-[13px] text-white/55 mt-2 max-w-lg">
           Busca jugadores, coaches y clubes, cambia el estado de su cuenta y ajusta el OVR manualmente.
-          El OVR es el de su tarjeta en la app (el mismo del Ranking NOVA); «general» aparece cuando el OVR general
-          de la cuenta es distinto del de su categoría.
+          El OVR es el de su tarjeta en la app: el de su categoría (el mismo de Sub / Seniors en el Ranking NOVA).
+          «open» aparece cuando su OVR open (Hombres / Mujeres) es otro número, y «general» cuando el OVR general de
+          la cuenta es distinto del de su categoría.
         </p>
       </div>
 
@@ -185,6 +186,15 @@ export function UsersPage() {
                   <div title="OVR de su tarjeta en la app (el mismo del Ranking NOVA)">
                     {formatOvr(u.card_ovr !== undefined ? u.card_ovr : u.overall_rating)}
                   </div>
+                  {/* Su OVR open, si es otro número (un juvenil o un senior: la tarjeta muestra el de su categoría). */}
+                  {u.open_ovr != null && u.card_ovr != null && Math.round(u.open_ovr) !== Math.round(u.card_ovr) && (
+                    <div
+                      className="text-[10px] text-white/60"
+                      title="OVR open: el de los tableros open (Hombres / Mujeres del Ranking NOVA). La tarjeta muestra el de su categoría."
+                    >
+                      open {formatOvr(u.open_ovr)}
+                    </div>
+                  )}
                   {(() => {
                     const differs = u.card_ovr != null && u.overall_rating != null && Math.round(u.card_ovr) !== Math.round(u.overall_rating);
                     const fixed = u.overall_rating_override != null;

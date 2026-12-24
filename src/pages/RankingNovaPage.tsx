@@ -20,7 +20,7 @@ import {
   type RankingNovaTarget,
 } from './RankingNovaPlayerModal';
 import { RankingNovaConfigSection, signed, useRankingNovaRules } from './RankingNovaConfigSection';
-import { ManualTag, RankingNovaOvrCell, ovrFromApp, ovrIsFixed } from './RankingNovaOvrCell';
+import { ManualTag, RankingNovaOvrCell, ovrContextLabel, ovrContextOf, ovrFromApp, ovrIsFixed } from './RankingNovaOvrCell';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 
 const PAGE_SIZE = 50;
@@ -201,19 +201,22 @@ export function RankingNovaPage() {
   });
 
   const saveOvr = useMutation({
-    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean; wasFixed: boolean }) =>
-      rankingNovaApi.update(v.id, { manual_ovr: v.value }),
+    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean; wasFixed: boolean; ctx: 'open' | 'category' }) =>
+      // Dos OVR: el open (Hombres / Mujeres) va en manual_ovr y el de categoría en manual_category_ovr.
+      rankingNovaApi.update(v.id, v.ctx === 'open' ? { manual_ovr: v.value } : { manual_category_ovr: v.value }),
     onSuccess: async (r, v) => {
       // Dice si el anterior era fijado o calculado: volver a escribir un
       // calculado lo deja fijado.
       const kind = v.wasFixed ? 'fijado' : v.app ? 'calculado' : 'estimado';
       const before = ` (antes ${formatOvr(v.before)}, ${kind})`;
       // Con cuenta en la app, el cambio fue en el OVR de la app.
+      const label = ovrContextLabel(v.ctx);
+      const now = v.ctx === 'open' ? r.player.app?.open_ovr ?? r.player.ovr : r.player.app?.category_ovr;
       toast.success(v.app
         ? v.value == null
-          ? `${v.name}: vuelve al OVR que calcula la app (ahora ${formatOvr(r.player.ovr)})`
-          : `OVR de ${v.name} en la app y en el ranking: ${v.value}${before}`
-        : v.value == null ? `${v.name} vuelve al OVR estimado (antes ${formatOvr(v.before)}, manual)` : `OVR de ${v.name}: ${v.value}${before}`);
+          ? `${v.name}: su ${label} vuelve al que calcula la app${now != null ? ` (ahora ${formatOvr(now)})` : ''}`
+          : `${label} de ${v.name} en la app y en el ranking: ${v.value}${before}`
+        : v.value == null ? `${v.name}: su ${label} vuelve al estimado (antes ${formatOvr(v.before)}, manual)` : `${label} de ${v.name}: ${v.value}${before}`);
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
       // El puesto puede cambiar: el campo sigue con el spinner hasta que llega la lista nueva.
@@ -235,10 +238,10 @@ export function RankingNovaPage() {
     ...NETWORK,
   });
 
-  const submitOvr = (key: string, id: string, name: string, value: number | null, before: number | null, app: boolean, wasFixed: boolean) => {
+  const submitOvr = (key: string, id: string, name: string, value: number | null, before: number | null, app: boolean, wasFixed: boolean, ctx: 'open' | 'category') => {
     if (ovrSending.current || saveOvr.isPending) return;
     ovrSending.current = true;
-    saveOvr.mutate({ key, id, name, value, before, app, wasFixed });
+    saveOvr.mutate({ key, id, name, value, before, app, wasFixed, ctx });
   };
 
   const cancelOvr = (key: string, refocus: boolean) => {
@@ -326,8 +329,9 @@ export function RankingNovaPage() {
             Todos los jugadores de FEPAD, Padel+, Be Padel, QPT 2030 y Xperience, tengan o no la app.
             El OVR estimado es el mejor que logran en los rankings open (
             {fepad !== 0 && <>en FEPAD vale {Math.abs(fepad)} {Math.abs(fepad) === 1 ? 'punto' : 'puntos'} {fepad < 0 ? 'menos' : 'más'}; </>}
-            la temporada anterior, {penalty} menos). En Sub y Seniors, quien no juega open recibe un OVR según
-            su puesto. Tus cambios se mantienen al recalcular.
+            la temporada anterior, {penalty} menos). Cada jugador tiene dos OVR, como en la app: el open (Hombres
+            y Mujeres) y el de su categoría (Sub y Seniors), que sale de su puesto con la misma fórmula que usa la
+            app, con las mismas reglas de FEPAD y temporada anterior. Tus cambios se mantienen al recalcular.
           </p>
           <div className="flex flex-wrap gap-4 mt-2 text-[12.5px]">
             <a href="#posibles-repetidos" className="text-nova-cyan hover:underline">
@@ -486,10 +490,11 @@ export function RankingNovaPage() {
                       {e.position ?? '—'}
                     </td>
                     <td className="td min-w-[130px] sm:min-w-[160px]">
-                      <div className="font-medium">
+                      {/* Un nombre largo se corta en varias líneas: la tabla no se desborda a 360 px. */}
+                      <div className="font-medium [overflow-wrap:anywhere]">
                         {name}
                         {e.hidden && <span className="ml-2 text-[11px] text-amber-300/90">oculto</span>}
-                        {e.app_duplicate && <span className="ml-2 text-[11px] text-amber-300/90">duplicado</span>}
+                        {e.app_duplicate && <>{' '}<span className="ml-2 text-[11px] text-amber-300/90">duplicado</span></>}
                         {!e.season_active && <span className="ml-2 text-[11px] text-amber-300/90">inactivo</span>}
                       </div>
                       {(() => {
@@ -556,7 +561,7 @@ export function RankingNovaPage() {
                         locked={saveOvr.isPending}
                         onStart={() => startOvr(rowKey)}
                         onCancel={(refocus) => cancelOvr(rowKey, refocus)}
-                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value, e.ovr, ovrFromApp(e), ovrIsFixed(e))}
+                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value, e.ovr, ovrFromApp(e), ovrIsFixed(e), ovrContextOf(e))}
                         onInvalidChange={(invalid) => { if (ovrEditing === rowKey) ovrInvalid.current = invalid; }}
                         buttonRef={(el) => {
                           if (el) ovrButtons.current.set(rowKey, el);
@@ -564,11 +569,8 @@ export function RankingNovaPage() {
                         }}
                       >
                         {/* Las notas del estimado no aplican al OVR de la app ni al manual. */}
-                        {!e.ovr_is_manual && !ovrFromApp(e) && e.has_open && e.estimated_season === 'previous' && (
+                        {!e.ovr_is_manual && !ovrFromApp(e) && (isAge ? e.bracket_season === 'previous' : e.has_open && e.estimated_season === 'previous') && (
                           <div className="text-[10px] text-white/60">temp. anterior</div>
-                        )}
-                        {isAge && !e.ovr_is_manual && !ovrFromApp(e) && e.has_open && (
-                          <div className="text-[10px] text-white/60">del open</div>
                         )}
                       </RankingNovaOvrCell>
                     </td>

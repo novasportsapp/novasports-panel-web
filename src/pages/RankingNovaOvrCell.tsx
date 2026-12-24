@@ -14,6 +14,16 @@ import type { RankingNovaEntry } from '@/types';
  * Usuarios → OVR). Vacío quita ese override.
  */
 
+/** Qué OVR es el de la fila: el open (Hombres / Mujeres) o el de categoría (Sub / Seniors). */
+export function ovrContextOf(entry: Pick<RankingNovaEntry, 'ovr_context' | 'age_bracket'>): 'open' | 'category' {
+  return entry.ovr_context ?? (entry.age_bracket ? 'category' : 'open');
+}
+
+/** «OVR open» / «OVR de categoría», para los textos. */
+export function ovrContextLabel(ctx: 'open' | 'category'): string {
+  return ctx === 'open' ? 'OVR open' : 'OVR de categoría';
+}
+
 /** Tiene cuenta en la app: su OVR es el de la app. */
 export function ovrFromApp(entry: Pick<RankingNovaEntry, 'app_athlete_id'>): boolean {
   return !!entry.app_athlete_id;
@@ -61,6 +71,8 @@ export function RankingNovaOvrCell({
   const lockId = useId();
   const fromApp = ovrFromApp(entry);
   const fixed = ovrIsFixed(entry);
+  const ctx = ovrContextOf(entry);
+  const ctxLabel = ovrContextLabel(ctx);
 
   useEffect(() => {
     if (!editing) return;
@@ -103,10 +115,11 @@ export function RankingNovaOvrCell({
     // siempre (con Enter y al salir del campo), aunque el valor quede a medias.
     if (fromApp && value !== null) {
       const ok = await confirm({
-        title: 'Cambiar el OVR en la app',
+        title: `Cambiar el ${ctxLabel} en la app`,
         message: (
           <p>
-            Esto cambia el OVR de {name} en la app: de {formatOvr(entry.ovr)} a {value}. Quedará fijado.
+            Esto cambia el {ctxLabel} de {name} en la app: de {formatOvr(entry.ovr)} a {value}. Quedará fijado.
+            {ctx === 'open' ? ' Es el número de los tableros open (Hombres / Mujeres).' : ' Es el número de su categoría de edad (Sub / Seniors).'}
           </p>
         ),
         confirmLabel: 'Cambiar',
@@ -117,20 +130,20 @@ export function RankingNovaOvrCell({
     if (value === null) {
       const estimate = entry.estimated_ovr ?? entry.bracket_ovr;
       const ok = await confirm(fromApp ? {
-        title: 'Quitar el OVR fijado en la app',
+        title: `Quitar el ${ctxLabel} fijado en la app`,
         message: (
           <p>
-            {name} tiene cuenta en la app. Se quita el OVR que se fijó a mano y vuelve al OVR que calcula la app.
-            El cambio se aplica también en su tarjeta (es el mismo OVR de Usuarios → OVR).
+            {name} tiene cuenta en la app. Se quita el {ctxLabel} que se fijó a mano y vuelve al que calcula la app.
+            El cambio se aplica también en la app.
           </p>
         ),
         confirmLabel: 'Quitar OVR',
         danger: true,
       } : {
-        title: 'Quitar el OVR manual',
+        title: `Quitar el ${ctxLabel} manual`,
         message: (
           <p>
-            Se quita el OVR manual de {name} y vuelve al OVR estimado
+            Se quita el {ctxLabel} manual de {name} y vuelve al estimado
             {estimate != null ? ` (${formatOvr(estimate)})` : ''}. La categoría, el nombre y la rama no cambian.
           </p>
         ),
@@ -143,9 +156,10 @@ export function RankingNovaOvrCell({
   };
 
   if (editing) {
+    // Sub y Seniors: el OVR de categoría vale en todas sus categorías de edad.
     const scope = fromApp
-      ? isAge ? 'Se cambia también en la app y en todas las pestañas' : 'Se cambia también en la app'
-      : isAge ? 'Cambia su OVR en todas las pestañas' : null;
+      ? `${ctxLabel}: se cambia también en la app${isAge ? ', en todas sus categorías' : ''}`
+      : isAge ? 'OVR de categoría: vale en todas sus categorías' : 'OVR open';
     const describedBy = [error ? errorId : null, scope ? scopeId : null].filter(Boolean).join(' ') || undefined;
     return (
       <div className="flex flex-col items-end">

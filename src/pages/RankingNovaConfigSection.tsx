@@ -54,7 +54,7 @@ type Saved = { config: RankingNovaConfig; ranking_nova_recalculated: boolean };
 
 /**
  * Circuitos (puntos que suma o resta, temporada actual, si cuenta), castigo de
- * la temporada anterior y OVR por puesto en Sub y Seniors. Cada cambio recalcula
+ * la temporada anterior. Cada cambio recalcula
  * el Ranking NOVA en el servidor.
  */
 export function RankingNovaConfigSection() {
@@ -113,17 +113,19 @@ export function RankingNovaConfigSection() {
             </table>
             <p className="text-[11.5px] text-white/60 px-4 py-3 border-t border-white/[.06]">
               {fepad && fepad.ovr_adjust !== 0
-                ? `FEPAD en ${signed(fepad.ovr_adjust)} significa que cada resultado open de FEPAD vale ${Math.abs(fepad.ovr_adjust)} ${Math.abs(fepad.ovr_adjust) === 1 ? 'punto' : 'puntos'} ${fepad.ovr_adjust < 0 ? 'menos' : 'más'}. `
+                ? `FEPAD en ${signed(fepad.ovr_adjust)} significa que cada resultado de FEPAD vale ${Math.abs(fepad.ovr_adjust)} ${Math.abs(fepad.ovr_adjust) === 1 ? 'punto' : 'puntos'} ${fepad.ovr_adjust < 0 ? 'menos' : 'más'}. `
                 : ''}
-              0 = sin cambio. Esto no afecta a Sub ni Seniors.
+              0 = sin cambio. Vale en open y en Sub y Seniors: en todos, el OVR por puesto sale de la misma
+              fórmula que usa la app, y después se suma o resta esto.
             </p>
           </div>
 
           <MissingSeasons circuits={query.data.circuits} />
 
+          {/* Los topes por puesto de Sub y Seniors ya no existen: esos OVR salen de la
+              misma fórmula que usa la app (migración 157). */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <PenaltyCard value={query.data.previous_season_penalty} fepad={fepad?.ovr_adjust ?? 0} onSaved={onSaved} />
-            <AgeCapsCard caps={query.data.age_caps} onSaved={onSaved} />
           </div>
         </>
       )}
@@ -363,106 +365,3 @@ function PenaltyCard({
   );
 }
 
-function AgeCapsCard({
-  caps, onSaved,
-}: {
-  caps: RankingNovaConfig['age_caps'];
-  onSaved: (r: Saved, before: string) => void;
-}) {
-  return (
-    <div className="card p-4 space-y-2">
-      <div className="label !mb-0">OVR por puesto en Sub y Seniors</div>
-      <p className="text-[11px] text-white/60">
-        Para quien no juega open. El puesto 1 recibe el máximo y cada puesto siguiente, 1 menos, sin bajar
-        del mínimo. Ejemplo: con máximo 70, el puesto 3 recibe 68.
-      </p>
-      <div className="relative overflow-x-auto">
-        <table className="w-full text-[12.5px]">
-          <thead>
-            <tr>
-              <th className="th">Grupo de edad</th>
-              <th className="th w-20">Máximo</th>
-              <th className="th w-20">Mínimo</th>
-              <th className="th w-24 text-right"><span className="sr-only">Guardar</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {caps.map((c) => <AgeCapRow key={c.age_bracket} cap={c} onSaved={onSaved} />)}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function AgeCapRow({
-  cap, onSaved,
-}: {
-  cap: RankingNovaConfig['age_caps'][number];
-  onSaved: (r: Saved, before: string) => void;
-}) {
-  const toast = useToast();
-  const sending = useRef(false);
-  const [top, setTop] = useState(String(cap.ovr_cap));
-  const [floor, setFloor] = useState(String(cap.ovr_floor));
-  useEffect(() => { setTop(String(cap.ovr_cap)); setFloor(String(cap.ovr_floor)); }, [cap]);
-  const t = intOrNull(top);
-  const f = intOrNull(floor);
-  const bad = t == null || f == null || t < 1 || t > 99 || f < 1 || f > 99 || f > t;
-  const dirty = t !== cap.ovr_cap || f !== cap.ovr_floor;
-  const label = cap.label ?? cap.age_bracket;
-  const errorId = `nova-cap-error-${cap.age_bracket}`;
-
-  const save = useMutation({
-    mutationFn: () => {
-      const body: Partial<{ ovr_cap: number; ovr_floor: number }> = {};
-      if (t !== cap.ovr_cap) body.ovr_cap = t!;
-      if (f !== cap.ovr_floor) body.ovr_floor = f!;
-      return rankingNovaApi.updateAgeCap(cap.age_bracket, body);
-    },
-    onSuccess: (r) => onSaved(r, `${label}: máximo ${cap.ovr_cap}, mínimo ${cap.ovr_floor}`),
-    onError: (e) => toast.error(e),
-    onSettled: () => { sending.current = false; },
-    ...NETWORK,
-  });
-
-  return (
-    <>
-      <tr>
-        <td className="td">{label}</td>
-        <td className="td">
-          <input className="input w-16" type="text" inputMode="numeric" maxLength={2}
-            aria-label={`Máximo de ${label}`} aria-invalid={bad} aria-describedby={bad ? errorId : undefined}
-            value={top} onChange={(e) => setTop(e.target.value)} />
-        </td>
-        <td className="td">
-          <input className="input w-16" type="text" inputMode="numeric" maxLength={2}
-            aria-label={`Mínimo de ${label}`} aria-invalid={bad} aria-describedby={bad ? errorId : undefined}
-            value={floor} onChange={(e) => setFloor(e.target.value)} />
-        </td>
-        <td className="td text-right">
-          <button
-            type="button"
-            className="btn !py-1"
-            aria-label={`Guardar ${label}`}
-            aria-disabled={!dirty || bad || save.isPending}
-            onClick={() => {
-              if (!dirty || bad || sending.current || save.isPending) return;
-              sending.current = true;
-              save.mutate();
-            }}
-          >
-            {save.isPending ? '…' : 'Guardar'}
-          </button>
-        </td>
-      </tr>
-      {bad && (
-        <tr>
-          <td colSpan={4} id={errorId} className="px-4 pb-2 text-[11px] text-amber-300">
-            Usa números del 1 al 99. El mínimo no puede ser mayor que el máximo.
-          </td>
-        </tr>
-      )}
-    </>
-  );
-}
