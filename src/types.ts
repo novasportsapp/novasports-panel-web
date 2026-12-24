@@ -685,6 +685,10 @@ export type RankingNovaEntry = {
   app_ovr_override?: boolean;
   /** Otros jugadores del ranking verificados a la misma cuenta: conviene juntarlos. */
   app_shared_with?: string[];
+  /** Los mismos, con nombre. */
+  app_shared?: { id: string; name: string | null }[];
+  /** Fila repetida de esa cuenta: sin puesto, solo con «Mostrar ocultos». */
+  app_duplicate?: boolean;
   estimated_ovr: number | null;
   /** De qué temporada sale el OVR estimado. */
   estimated_season: RankingNovaSeasonStatus | null;
@@ -723,6 +727,8 @@ export type RankingNovaApp = {
   ovr_override: boolean;
   /** Otros jugadores del ranking verificados a la misma cuenta. */
   shared_with?: string[];
+  /** Los mismos, con nombre. */
+  shared?: { id: string; name: string | null }[];
 };
 
 export type RankingNovaListResult = {

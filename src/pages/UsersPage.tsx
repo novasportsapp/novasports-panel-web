@@ -84,6 +84,8 @@ export function UsersPage() {
         <h1 className="display">Usuarios</h1>
         <p className="text-[13px] text-white/55 mt-2 max-w-lg">
           Busca jugadores, coaches y clubes, cambia el estado de su cuenta y ajusta el OVR manualmente.
+          El OVR es el de su tarjeta en la app (el mismo del Ranking NOVA); «general» aparece cuando el OVR general
+          de la cuenta es distinto del de su categoría.
         </p>
       </div>
 
@@ -183,12 +185,22 @@ export function UsersPage() {
                   <div title="OVR de su tarjeta en la app (el mismo del Ranking NOVA)">
                     {formatOvr(u.card_ovr !== undefined ? u.card_ovr : u.overall_rating)}
                   </div>
-                  {u.card_ovr != null && u.overall_rating != null && Math.round(u.card_ovr) !== Math.round(u.overall_rating) && (
-                    <div className="text-[10px] text-white/60">general {formatOvr(u.overall_rating)}</div>
-                  )}
-                  {u.overall_rating_override != null && (
-                    <div className="text-[10px] text-nova-cyan">fijado {formatOvr(u.overall_rating_override)}</div>
-                  )}
+                  {(() => {
+                    const differs = u.card_ovr != null && u.overall_rating != null && Math.round(u.card_ovr) !== Math.round(u.overall_rating);
+                    const fixed = u.overall_rating_override != null;
+                    if (differs) {
+                      // «general» = el OVR general de la cuenta, distinto del de su categoría (el de la tarjeta).
+                      return (
+                        <div
+                          className={'text-[10px] ' + (fixed ? 'text-nova-cyan' : 'text-white/60')}
+                          title="OVR general de la cuenta. Es distinto del de su categoría, que es el de su tarjeta y el del Ranking NOVA."
+                        >
+                          general {formatOvr(u.overall_rating)}{fixed ? ' (fijado)' : ''}
+                        </div>
+                      );
+                    }
+                    return fixed ? <div className="text-[10px] text-nova-cyan">fijado</div> : null;
+                  })()}
                 </td>
                 <td className="td">
                   {(() => {

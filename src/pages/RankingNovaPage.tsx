@@ -481,7 +481,7 @@ export function RankingNovaPage() {
                       <td colSpan={cols} className="td bg-white/[.03] text-[12px] font-semibold text-white/70">{title}</td>
                     </tr>
                   )}
-                  <tr className={'hover:bg-white/[.02] ' + (e.hidden ? 'opacity-60' : '')}>
+                  <tr className={'hover:bg-white/[.02] ' + (e.hidden || e.app_duplicate ? 'opacity-60' : '')}>
                     <td className="td text-white/60 tabular-nums font-mono text-[12px] hidden sm:table-cell">
                       {e.position ?? '—'}
                     </td>
@@ -489,6 +489,7 @@ export function RankingNovaPage() {
                       <div className="font-medium">
                         {name}
                         {e.hidden && <span className="ml-2 text-[11px] text-amber-300/90">oculto</span>}
+                        {e.app_duplicate && <span className="ml-2 text-[11px] text-amber-300/90">duplicado</span>}
                         {!e.season_active && <span className="ml-2 text-[11px] text-amber-300/90">inactivo</span>}
                       </div>
                       {(() => {
@@ -505,19 +506,28 @@ export function RankingNovaPage() {
                             ? `general ${formatOvr(e.app_general_ovr)}`
                             : null,
                         ].filter(Boolean);
-                        const shared = e.app_shared_with ?? [];
+                        const shared = e.app_shared?.length
+                          ? e.app_shared
+                          : (e.app_shared_with ?? []).map((id) => ({ id, name: null as string | null }));
+                        const other = shared[0];
                         return (
                           <>
                             {notes.length ? <div className="text-[11px] text-white/60">{notes.join(' · ')}</div> : null}
-                            {shared.length > 0 && (
+                            {e.app_duplicate && (
                               <div className="text-[11px] text-amber-300 mt-0.5">
-                                <span aria-hidden>⚠ </span>Misma cuenta en dos jugadores.{' '}
+                                Duplicado: no tiene puesto mientras no se junten.
+                              </div>
+                            )}
+                            {other && (
+                              <div className="text-[11px] text-amber-300 mt-0.5">
+                                <span aria-hidden>⚠ </span>Misma cuenta que {other.name || 'otro jugador'}
+                                {shared.length > 1 ? ` y ${shared.length - 1} más` : ''}.{' '}
                                 <button
                                   type="button"
-                                  className="underline hover:text-amber-200"
-                                  onClick={() => setEditing({ id: shared[0], name: 'el otro jugador' })}
+                                  className="underline hover:text-amber-200 py-1"
+                                  onClick={() => setEditing({ id: other.id, name: other.name || 'otro jugador' })}
                                 >
-                                  Ver el otro para juntarlos
+                                  Ver {other.name ? `a ${other.name}` : 'el otro'} para juntarlos
                                 </button>
                               </div>
                             )}

@@ -106,13 +106,13 @@ export function RankingNovaOvrCell({
         title: 'Cambiar el OVR en la app',
         message: (
           <p>
-            Esto cambia el OVR de {name} en la app de {formatOvr(entry.ovr)} a {value}.
+            Esto cambia el OVR de {name} en la app: de {formatOvr(entry.ovr)} a {value}. Quedará fijado.
           </p>
         ),
         confirmLabel: 'Cambiar',
         cancelLabel: 'Cancelar',
       });
-      if (!ok) { onCancel(byKey); return; }
+      if (!ok) { onCancel(true); return; }  // el foco vuelve a la celda, también tras salir del campo
     }
     if (value === null) {
       const estimate = entry.estimated_ovr ?? entry.bracket_ovr;
@@ -137,7 +137,7 @@ export function RankingNovaOvrCell({
         confirmLabel: 'Quitar OVR',
         danger: true,
       });
-      if (!ok) { onCancel(byKey); return; }
+      if (!ok) { onCancel(true); return; }  // el foco vuelve a la celda, también tras salir del campo
     }
     onSubmit(value);
   };

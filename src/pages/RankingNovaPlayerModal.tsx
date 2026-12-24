@@ -346,8 +346,8 @@ export function RankingNovaPlayerModal({
             )}
             {(player.app?.shared_with?.length ?? 0) > 0 && (
               <div role="note" className="text-amber-300">
-                <span aria-hidden>⚠ </span>Misma cuenta en dos jugadores: esta cuenta de la app también está verificada en
-                otro jugador del ranking. Júntalos con «Juntar con otro jugador…».
+                <span aria-hidden>⚠ </span>Misma cuenta que {player.app?.shared?.map((x) => x.name || 'otro jugador').join(', ') || 'otro jugador'}:
+                esta cuenta de la app también está verificada en ese jugador del ranking. Júntalos con «Juntar con otro jugador…».
               </div>
             )}
             {player.app && <div className="text-[11.5px] text-white/50">No aplica mientras tenga cuenta: el estimado del ranking es solo de referencia.</div>}
