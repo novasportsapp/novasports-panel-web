@@ -99,14 +99,29 @@ export function RankingNovaOvrCell({
     // Sin cambios: el mismo número, o vacío cuando no está fijado a mano.
     if (value === null ? !fixed : value === current) { cancel(byKey); return; }
     done.current = true;
+    // Con cuenta, el número es el de la tarjeta de una persona: se confirma
+    // siempre (con Enter y al salir del campo), aunque el valor quede a medias.
+    if (fromApp && value !== null) {
+      const ok = await confirm({
+        title: 'Cambiar el OVR en la app',
+        message: (
+          <p>
+            Esto cambia el OVR de {name} en la app de {formatOvr(entry.ovr)} a {value}.
+          </p>
+        ),
+        confirmLabel: 'Cambiar',
+        cancelLabel: 'Cancelar',
+      });
+      if (!ok) { onCancel(byKey); return; }
+    }
     if (value === null) {
       const estimate = entry.estimated_ovr ?? entry.bracket_ovr;
       const ok = await confirm(fromApp ? {
         title: 'Quitar el OVR fijado en la app',
         message: (
           <p>
-            {name} tiene cuenta en la app. Se quita el OVR que se fijó a mano y la app lo vuelve a calcular.
-            El cambio se aplica también en la app (es el mismo OVR de Usuarios → OVR).
+            {name} tiene cuenta en la app. Se quita el OVR que se fijó a mano y vuelve al OVR que calcula la app.
+            El cambio se aplica también en su tarjeta (es el mismo OVR de Usuarios → OVR).
           </p>
         ),
         confirmLabel: 'Quitar OVR',
@@ -171,7 +186,7 @@ export function RankingNovaOvrCell({
           </span>
         )}
         {scope && (
-          <span id={scopeId} className={'block text-[10.5px] leading-tight mt-1 text-right ' + (fromApp ? 'text-nova-violet' : 'text-white/60')}>
+          <span id={scopeId} className={'block text-[10.5px] leading-tight mt-1 text-right ' + (fromApp ? 'text-[#EBD0FB]' : 'text-white/60')}>
             {scope}
           </span>
         )}
@@ -224,14 +239,16 @@ export function ManualTag({ what, id }: { what: string; id?: string }) {
  * lo cambia en la app.
  */
 export function AppTag({ fixed, id }: { fixed: boolean; id?: string }) {
+  // Texto claro sobre fondo tenue (≈ 11:1); fijado y calculado se distinguen
+  // por el texto (APP FIJO / APP), no solo por el color.
   return (
     <span
-      className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-nova-violet/20 text-nova-violet align-middle"
-      title={fixed ? 'OVR de la app, fijado a mano. Cambiarlo aquí lo cambia en la app.' : 'OVR de la app. Cambiarlo aquí lo cambia en la app.'}
+      className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-nova-violet/10 text-[#EBD0FB] ring-1 ring-nova-violet/40 align-middle whitespace-nowrap"
+      title={fixed ? 'OVR de la app, fijado a mano. Cambiarlo aquí lo cambia en la app.' : 'OVR que calcula la app. Cambiarlo aquí lo fija en la app.'}
     >
-      <span aria-hidden>APP</span>
+      <span aria-hidden>{fixed ? 'APP FIJO' : 'APP'}</span>
       <span id={id} className="sr-only">
-        {fixed ? 'OVR de la app, fijado a mano; cambiarlo aquí lo cambia en la app' : 'OVR de la app; cambiarlo aquí lo cambia en la app'}
+        {fixed ? 'OVR de la app, fijado a mano; cambiarlo aquí lo cambia en la app' : 'OVR que calcula la app; cambiarlo aquí lo fija en la app'}
       </span>
     </span>
   );

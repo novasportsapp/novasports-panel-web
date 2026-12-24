@@ -20,7 +20,7 @@ import {
   type RankingNovaTarget,
 } from './RankingNovaPlayerModal';
 import { RankingNovaConfigSection, signed, useRankingNovaRules } from './RankingNovaConfigSection';
-import { ManualTag, RankingNovaOvrCell, ovrFromApp } from './RankingNovaOvrCell';
+import { ManualTag, RankingNovaOvrCell, ovrFromApp, ovrIsFixed } from './RankingNovaOvrCell';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 
 const PAGE_SIZE = 50;
@@ -201,16 +201,19 @@ export function RankingNovaPage() {
   });
 
   const saveOvr = useMutation({
-    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean }) =>
+    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean; wasFixed: boolean }) =>
       rankingNovaApi.update(v.id, { manual_ovr: v.value }),
     onSuccess: async (r, v) => {
-      const before = ` (antes ${formatOvr(v.before)})`;
+      // Dice si el anterior era fijado o calculado: volver a escribir un
+      // calculado lo deja fijado.
+      const kind = v.wasFixed ? 'fijado' : v.app ? 'calculado' : 'estimado';
+      const before = ` (antes ${formatOvr(v.before)}, ${kind})`;
       // Con cuenta en la app, el cambio fue en el OVR de la app.
       toast.success(v.app
         ? v.value == null
-          ? `${v.name}: la app vuelve a calcular su OVR (ahora ${formatOvr(r.player.ovr)})`
+          ? `${v.name}: vuelve al OVR que calcula la app (ahora ${formatOvr(r.player.ovr)})`
           : `OVR de ${v.name} en la app y en el ranking: ${v.value}${before}`
-        : v.value == null ? `${v.name} vuelve al OVR estimado${before}` : `OVR de ${v.name}: ${v.value}${before}`);
+        : v.value == null ? `${v.name} vuelve al OVR estimado (antes ${formatOvr(v.before)}, manual)` : `OVR de ${v.name}: ${v.value}${before}`);
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
       // El puesto puede cambiar: el campo sigue con el spinner hasta que llega la lista nueva.
@@ -232,10 +235,10 @@ export function RankingNovaPage() {
     ...NETWORK,
   });
 
-  const submitOvr = (key: string, id: string, name: string, value: number | null, before: number | null, app: boolean) => {
+  const submitOvr = (key: string, id: string, name: string, value: number | null, before: number | null, app: boolean, wasFixed: boolean) => {
     if (ovrSending.current || saveOvr.isPending) return;
     ovrSending.current = true;
-    saveOvr.mutate({ key, id, name, value, before, app });
+    saveOvr.mutate({ key, id, name, value, before, app, wasFixed });
   };
 
   const cancelOvr = (key: string, refocus: boolean) => {
@@ -419,11 +422,12 @@ export function RankingNovaPage() {
       )}
 
       <p className="text-[12px] text-white/60">
-        OVR en blanco = estimado · OVR en celeste con MANUAL = puesto por ti · APP = tiene cuenta y es su OVR de la app
-        (el mismo de Usuarios) · Verificado = un admin confirmó su cuenta en la app.
+        OVR en blanco = estimado · MANUAL = puesto por ti en el ranking · APP = tiene cuenta, es el OVR de su tarjeta
+        que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios) · Verificado = un admin
+        confirmó su cuenta en la app.
         <br />
         Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
-        Si dice APP, el cambio se aplica también en la app.
+        Si dice APP o APP FIJO, el cambio se aplica en su tarjeta de la app y se pide confirmación.
       </p>
 
       {/* Tabla */}
@@ -497,8 +501,28 @@ export function RankingNovaPage() {
                           e.gender_is_manual ? 'rama puesta a mano' : null,
                           e.manual_active ? 'reactivado a mano' : null,
                           e.linked_in_app && e.status !== 'verified' ? 'vinculado en la app, sin verificar' : null,
+                          ovrFromApp(e) && e.app_general_ovr != null && e.ovr != null && e.app_general_ovr !== e.ovr
+                            ? `general ${formatOvr(e.app_general_ovr)}`
+                            : null,
                         ].filter(Boolean);
-                        return notes.length ? <div className="text-[11px] text-white/60">{notes.join(' · ')}</div> : null;
+                        const shared = e.app_shared_with ?? [];
+                        return (
+                          <>
+                            {notes.length ? <div className="text-[11px] text-white/60">{notes.join(' · ')}</div> : null}
+                            {shared.length > 0 && (
+                              <div className="text-[11px] text-amber-300 mt-0.5">
+                                <span aria-hidden>⚠ </span>Misma cuenta en dos jugadores.{' '}
+                                <button
+                                  type="button"
+                                  className="underline hover:text-amber-200"
+                                  onClick={() => setEditing({ id: shared[0], name: 'el otro jugador' })}
+                                >
+                                  Ver el otro para juntarlos
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        );
                       })()}
                     </td>
                     {isAge && (
@@ -522,7 +546,7 @@ export function RankingNovaPage() {
                         locked={saveOvr.isPending}
                         onStart={() => startOvr(rowKey)}
                         onCancel={(refocus) => cancelOvr(rowKey, refocus)}
-                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value, e.ovr, ovrFromApp(e))}
+                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value, e.ovr, ovrFromApp(e), ovrIsFixed(e))}
                         onInvalidChange={(invalid) => { if (ovrEditing === rowKey) ovrInvalid.current = invalid; }}
                         buttonRef={(el) => {
                           if (el) ovrButtons.current.set(rowKey, el);

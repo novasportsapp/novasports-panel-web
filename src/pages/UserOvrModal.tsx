@@ -141,7 +141,10 @@ export function UserOvrModal({
         onSubmit={(e) => { e.preventDefault(); if (user) mutate.mutate(); }}
       >
         <div className="text-xs text-white/60">
-          OVR general calculado: <span className="text-white">{formatOvr(user?.overall_rating)}</span>
+          {user?.card_ovr != null && (
+            <>En su tarjeta (y en el Ranking NOVA): <span className="text-white font-semibold">{formatOvr(user.card_ovr)}</span> · </>
+          )}
+          OVR general: <span className="text-white">{formatOvr(user?.overall_rating)}</span>
           {user?.overall_rating_override != null && (
             <> · Override activo: <span className="text-nova-cyan">{formatOvr(user.overall_rating_override)}</span></>
           )}
@@ -157,6 +160,10 @@ export function UserOvrModal({
             disabled={clear}
             onChange={(e) => setOvr(e.target.value.replace(/[^0-9]/g, ''))}
           />
+          <p className="text-[11px] mt-1 text-white/60">
+            Fija el OVR general y el de su categoría, así su tarjeta y el Ranking NOVA muestran este número.
+            Eliminar el override los vuelve a calcular.
+          </p>
         </div>
 
         <label className="flex items-center gap-2 text-sm text-white/80">

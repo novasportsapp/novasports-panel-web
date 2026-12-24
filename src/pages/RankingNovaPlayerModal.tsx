@@ -260,19 +260,17 @@ export function RankingNovaPlayerModal({
     const appFixed = !!player?.app?.ovr_override;
     const ok = await ask({
       title: 'Quitar el ajuste manual',
-      message: (
-        <div className="space-y-2">
-          <p>
-            Se borran el OVR, la categoría, el nombre y la rama que pusiste. El jugador vuelve a lo
-            estimado. Si está oculto, seguirá oculto.
-          </p>
-          {appFixed && (
-            <p className="text-nova-violet">
-              Tiene cuenta en la app: también se quita el OVR fijado a mano en la app, y la app lo
-              vuelve a calcular.
-            </p>
-          )}
-        </div>
+      message: player?.app ? (
+        <p>
+          Se borran la categoría, el nombre y la rama que pusiste
+          {appFixed ? ', y el OVR fijado en su tarjeta de la app' : ''}. Vuelve al OVR que calcula la app.
+          Si está oculto, seguirá oculto.
+        </p>
+      ) : (
+        <p>
+          Se borran el OVR, la categoría, el nombre y la rama que pusiste. Vuelve al OVR estimado.
+          Si está oculto, seguirá oculto.
+        </p>
       ),
       confirmLabel: 'Quitar ajuste',
       danger: true,
@@ -336,9 +334,27 @@ export function RankingNovaPlayerModal({
           onSubmit={(e) => { e.preventDefault(); submit(); }}
         >
           <div className="text-[12.5px] text-white/60 space-y-1">
+            {player.app && (
+              <div className="text-[13px] text-white/85">
+                OVR en su tarjeta de la app: <strong className="text-white text-[15px]">{formatOvr(player.app.ovr)}</strong>{' '}
+                <span className="text-[#EBD0FB]">{player.app.ovr_override ? '(APP FIJO: fijado a mano)' : '(APP: lo calcula la app)'}</span>
+                {player.app.general_ovr != null && player.app.general_ovr !== player.app.ovr && (
+                  <span className="text-white/60"> · general {formatOvr(player.app.general_ovr)}</span>
+                )}
+                . Es el mismo de Usuarios → OVR.
+              </div>
+            )}
+            {(player.app?.shared_with?.length ?? 0) > 0 && (
+              <div role="note" className="text-amber-300">
+                <span aria-hidden>⚠ </span>Misma cuenta en dos jugadores: esta cuenta de la app también está verificada en
+                otro jugador del ranking. Júntalos con «Juntar con otro jugador…».
+              </div>
+            )}
+            {player.app && <div className="text-[11.5px] text-white/50">No aplica mientras tenga cuenta: el estimado del ranking es solo de referencia.</div>}
+            <div className={player.app ? 'text-[11.5px] text-white/50' : undefined}>
             {player.has_open || !bracketEstimate ? (
               <div>
-                Estimado: OVR <strong className="text-white/85">{formatOvr(player.estimated_ovr)}</strong>
+                {player.app ? 'Estimado del ranking' : 'Estimado'}: OVR <strong className={player.app ? 'text-white/60' : 'text-white/85'}>{formatOvr(player.estimated_ovr)}</strong>
                 {player.estimated_category && (
                   <> · {NOVA_CATEGORY_LABEL[player.estimated_category] ?? player.estimated_category}</>
                 )}
@@ -346,18 +362,12 @@ export function RankingNovaPlayerModal({
               </div>
             ) : (
               <div>
-                Estimado por puesto: OVR <strong className="text-white/85">{formatOvr(bracketEstimate.bracket_ovr)}</strong>
+                {player.app ? 'Estimado del ranking por puesto' : 'Estimado por puesto'}: OVR <strong className={player.app ? 'text-white/60' : 'text-white/85'}>{formatOvr(bracketEstimate.bracket_ovr)}</strong>
                 {' '}({bracketEstimate.age_bracket_label}, puesto {bracketEstimate.best_position ?? '—'}
                 {bracketEstimate.season_status === 'previous' ? ', temporada anterior' : ''})
               </div>
             )}
-            {player.app && (
-              <div className="text-nova-violet">
-                Tiene cuenta en la app: su OVR es el de la app,{' '}
-                <strong>{formatOvr(player.app.ovr)}</strong>
-                {player.app.ovr_override ? ' (fijado a mano)' : ' (calculado por la app)'}. Es el mismo de Usuarios → OVR.
-              </div>
-            )}
+            </div>
             <div>
               {player.circuits.join(', ') || 'Sin circuitos en las temporadas que cuentan'}
               {' · '}{player.entry_count === 1 ? '1 fila' : `${player.entry_count} filas`}
@@ -390,7 +400,7 @@ export function RankingNovaPlayerModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="label" htmlFor="nova-ovr">
-                {player.app ? <>OVR <span className="text-nova-violet">(el de la app)</span></> : 'OVR manual'}
+                {player.app ? <>OVR <span className="text-[#EBD0FB]">(el de su tarjeta en la app)</span></> : 'OVR manual'}
               </label>
               <input
                 id="nova-ovr"

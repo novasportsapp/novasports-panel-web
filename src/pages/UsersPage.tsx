@@ -136,7 +136,7 @@ export function UsersPage() {
               <th className="th">Email</th>
               <th className="th w-36">Rol</th>
               <th className="th w-32">Estado</th>
-              <th className="th w-24 text-right">OVR</th>
+              <th className="th w-24 text-right" title="OVR de su tarjeta en la app">OVR</th>
               <th className="th w-28">Mago (varita)</th>
               <th className="th w-32 text-right">Acciones</th>
             </tr>
@@ -179,9 +179,15 @@ export function UsersPage() {
                 <td className="td"><RoleBadges roles={u.roles || []} /></td>
                 <td className="td"><AccountStatusBadge status={u.account_status} /></td>
                 <td className="td text-right tabular-nums">
-                  <div>{formatOvr(u.overall_rating)}</div>
+                  {/* El de la tarjeta: el mismo que ve el jugador y el del Ranking NOVA. */}
+                  <div title="OVR de su tarjeta en la app (el mismo del Ranking NOVA)">
+                    {formatOvr(u.card_ovr !== undefined ? u.card_ovr : u.overall_rating)}
+                  </div>
+                  {u.card_ovr != null && u.overall_rating != null && Math.round(u.card_ovr) !== Math.round(u.overall_rating) && (
+                    <div className="text-[10px] text-white/60">general {formatOvr(u.overall_rating)}</div>
+                  )}
                   {u.overall_rating_override != null && (
-                    <div className="text-[10px] text-nova-cyan">override {formatOvr(u.overall_rating_override)}</div>
+                    <div className="text-[10px] text-nova-cyan">fijado {formatOvr(u.overall_rating_override)}</div>
                   )}
                 </td>
                 <td className="td">

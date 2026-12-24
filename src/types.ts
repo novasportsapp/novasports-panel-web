@@ -391,6 +391,8 @@ export type UserRow = {
   suspended_until: string | null;
   overall_rating: number | null;
   overall_rating_override: number | null;
+  /** El OVR de su tarjeta en la app (el mismo del Ranking NOVA). Puede diferir del general. */
+  card_ovr?: number | null;
   wizard_granted?: boolean;
   /** Club this account administers, if any. */
   club_name?: string | null;
@@ -675,9 +677,14 @@ export type RankingNovaEntry = {
   /** Tiene cuenta en la app (vínculo verificado): su OVR es el de la app. */
   app_athlete_id?: string | null;
   app_user_id?: string | null;
+  /** El OVR de su tarjeta en la app (el que se muestra en `ovr`). */
   app_ovr?: number | null;
+  /** El OVR general (overall_rating), solo informativo si difiere del de tarjeta. */
+  app_general_ovr?: number | null;
   /** El OVR de la app está fijado a mano (Usuarios → OVR o desde aquí). */
   app_ovr_override?: boolean;
+  /** Otros jugadores del ranking verificados a la misma cuenta: conviene juntarlos. */
+  app_shared_with?: string[];
   estimated_ovr: number | null;
   /** De qué temporada sale el OVR estimado. */
   estimated_season: RankingNovaSeasonStatus | null;
@@ -708,9 +715,14 @@ export type RankingNovaOvrSource = 'app' | 'manual' | 'estimated' | 'bracket';
 export type RankingNovaApp = {
   athlete_id: string;
   user_id: string;
+  /** El de su tarjeta en la app. */
   ovr: number | null;
+  /** El general (overall_rating). */
+  general_ovr?: number | null;
   /** El OVR de la app está fijado a mano. */
   ovr_override: boolean;
+  /** Otros jugadores del ranking verificados a la misma cuenta. */
+  shared_with?: string[];
 };
 
 export type RankingNovaListResult = {
