@@ -97,8 +97,8 @@ export function RankingNovaConfigSection() {
               <thead className="bg-white/[.02]">
                 <tr>
                   <th className="th">Circuito</th>
-                  <th className="th sm:w-56">Temporada actual</th>
-                  <th className="th w-24">Cuenta en el ranking</th>
+                  <th className="th sm:w-56 hidden sm:table-cell">Temporada actual</th>
+                  <th className="th w-24 hidden sm:table-cell">Cuenta en el ranking</th>
                   <th className="th w-28 text-right hidden sm:table-cell"><span className="sr-only">Guardar</span></th>
                 </tr>
               </thead>
@@ -208,7 +208,33 @@ function CircuitRow({
     save.mutate();
   };
 
-  // A 360 px la última columna queda fuera de la vista: ahí Guardar va debajo del nombre.
+  // En pantallas angostas (menos de sm) todo va en una sola celda, en este orden:
+  // temporada → casilla → Guardar (también al tabular). Desde sm, una columna cada uno.
+  const seasonSelect = (
+    <>
+      <select
+        className="input w-full"
+        aria-label={`Temporada actual de ${name}`}
+        value={season}
+        onChange={(e) => setSeason(e.target.value)}
+      >
+        <option value="">{autoLabel}</option>
+        {options.map((y) => <option key={y} value={y}>{y}</option>)}
+      </select>
+      <div className="text-[11px] text-white/60 mt-1">La automática sale de los rankings open.</div>
+    </>
+  );
+  const activeBox = (withText: boolean) => (
+    <label className="inline-flex items-center gap-2 text-[13px] text-white/75 select-none cursor-pointer">
+      <input
+        type="checkbox"
+        aria-label={withText ? undefined : `${name} cuenta en el ranking`}
+        checked={active}
+        onChange={(e) => setActive(e.target.checked)}
+      />
+      {withText && 'Cuenta en el ranking'}
+    </label>
+  );
   const saveButton = (
     <button
       type="button"
@@ -230,28 +256,14 @@ function CircuitRow({
             ? circuit.seasons.map((s) => `${s.season} (${s.boards} ${s.boards === 1 ? 'ranking' : 'rankings'})`).join(' · ')
             : 'Sin rankings activos'}
         </div>
-        <div className="sm:hidden mt-2">{saveButton}</div>
+        <div className="sm:hidden mt-2 space-y-2">
+          <div>{seasonSelect}</div>
+          <div>{activeBox(true)}</div>
+          <div>{saveButton}</div>
+        </div>
       </td>
-      <td className="td">
-        <select
-          className="input"
-          aria-label={`Temporada actual de ${name}`}
-          value={season}
-          onChange={(e) => setSeason(e.target.value)}
-        >
-          <option value="">{autoLabel}</option>
-          {options.map((y) => <option key={y} value={y}>{y}</option>)}
-        </select>
-        <div className="text-[11px] text-white/60 mt-1">La automática sale de los rankings open.</div>
-      </td>
-      <td className="td">
-        <input
-          type="checkbox"
-          aria-label={`${name} cuenta en el ranking`}
-          checked={active}
-          onChange={(e) => setActive(e.target.checked)}
-        />
-      </td>
+      <td className="td hidden sm:table-cell">{seasonSelect}</td>
+      <td className="td hidden sm:table-cell">{activeBox(false)}</td>
       <td className="td text-right hidden sm:table-cell">{saveButton}</td>
     </tr>
   );

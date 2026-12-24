@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useState } from 'react';
 
-type Toast = { id: number; kind: 'info' | 'success' | 'error'; text: string };
+type ToastAction = { label: string; onClick: () => void };
+type Toast = { id: number; kind: 'info' | 'success' | 'error'; text: string; action?: ToastAction };
 type Ctx = {
   toasts: Toast[];
-  push: (kind: Toast['kind'], text: string) => void;
+  /** Con `action` (por ejemplo «Deshacer») dura más: hay que alcanzar a tocarlo. */
+  push: (kind: Toast['kind'], text: string, action?: ToastAction) => void;
   error: (e: unknown) => void;
   success: (text: string) => void;
 };
@@ -12,11 +14,12 @@ const ToastCtx = createContext<Ctx | undefined>(undefined);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const push = useCallback((kind: Toast['kind'], text: string) => {
+  const push = useCallback((kind: Toast['kind'], text: string, action?: ToastAction) => {
     const id = Date.now() + Math.random();
-    setToasts(t => [...t, { id, kind, text }]);
-    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 4200);
+    setToasts(t => [...t, { id, kind, text, action }]);
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), action ? 10000 : 4200);
   }, []);
+  const dismiss = useCallback((id: number) => setToasts(t => t.filter(x => x.id !== id)), []);
   const error = useCallback((e: unknown) => {
     const msg = e instanceof Error ? e.message : String(e);
     push('error', msg);
@@ -41,7 +44,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 : 'border-white/10 bg-white/[.08] text-white/85')
             }
           >
-            {t.text}
+            {t.action ? (
+              <div className="flex items-center gap-3">
+                <span className="min-w-0">{t.text}</span>
+                <button
+                  type="button"
+                  className="shrink-0 rounded-md border border-current/30 px-2 py-0.5 text-[12.5px] font-semibold hover:bg-white/10"
+                  onClick={() => { dismiss(t.id); t.action!.onClick(); }}
+                >
+                  {t.action.label}
+                </button>
+              </div>
+            ) : t.text}
           </div>
         ))}
       </div>

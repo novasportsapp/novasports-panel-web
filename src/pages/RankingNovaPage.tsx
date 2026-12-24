@@ -9,7 +9,7 @@ import { SegmentedControl, type Segment } from '@/ui/SegmentedControl';
 import { SkeletonRows } from '@/ui/Skeleton';
 import { EmptyState } from '@/ui/EmptyState';
 import { Modal } from '@/ui/Modal';
-import { IconEdit, IconSearch } from '@/ui/Icons';
+import { IconCheck, IconEdit, IconSearch, IconTrash } from '@/ui/Icons';
 import { useToast } from '@/ui/Toast';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
@@ -68,11 +68,24 @@ function useDebounced<T>(value: T, ms = 300): T {
   return v;
 }
 
+/** ✓ verde = un admin confirmó su cuenta en la app; círculo gris vacío = sin verificar. */
 function VerificationBadge({ status }: { status: RankingNovaEntry['status'] }) {
   return status === 'verified' ? (
-    <span className="badge border border-emerald-400/40 bg-emerald-400/10 text-emerald-300">Verificado</span>
+    <span
+      role="img"
+      aria-label="Verificado"
+      title="Verificado"
+      className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-emerald-400/40 bg-emerald-400/10 text-emerald-300"
+    >
+      <IconCheck size={12} />
+    </span>
   ) : (
-    <span className="badge border border-white/15 bg-white/[.04] text-white/60">Sin verificar</span>
+    <span
+      role="img"
+      aria-label="Sin verificar"
+      title="Sin verificar"
+      className="inline-block h-3.5 w-3.5 rounded-full border border-white/25"
+    />
   );
 }
 
@@ -116,6 +129,8 @@ function useStepBackWhenEmpty(
     if (settled && count === 0 && offset > 0) setOffset(Math.max(0, offset - pageSize));
   }, [settled, count, offset, pageSize, setOffset]);
 }
+
+type DeleteTarget = { id: string; name: string; app: boolean };
 
 export function RankingNovaPage() {
   const [tab, setTab] = useState<Tab>('male');
@@ -199,6 +214,56 @@ export function RankingNovaPage() {
     onSettled: () => { recalcSending.current = false; },
     ...NETWORK,
   });
+
+  // Borrar = quitarlo del Ranking NOVA (se puede restaurar). No toca los
+  // rankings oficiales ni la cuenta de la app.
+  const removal = useMutation({
+    mutationFn: (v: DeleteTarget & { restore: boolean }) =>
+      v.restore ? rankingNovaApi.restore(v.id) : rankingNovaApi.remove(v.id),
+    onSuccess: (_r, v) => {
+      if (v.restore) toast.success(`${v.name} volvió al Ranking NOVA`);
+      else toast.push('success', `${v.name} ya no está en el Ranking NOVA`, {
+        label: 'Deshacer',
+        onClick: () => removal.mutate({ ...v, restore: true }),
+      });
+      qc.invalidateQueries({ queryKey: ['ranking-nova'] });
+      qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
+      qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
+    },
+    onError: (e) => {
+      toast.error(e);
+      qc.invalidateQueries({ queryKey: ['ranking-nova'] });
+    },
+    ...NETWORK,
+  });
+
+  /** Pide confirmación y borra. Devuelve true si se borró. */
+  const askDelete = async (v: DeleteTarget): Promise<boolean> => {
+    if (removal.isPending) return false;
+    const ok = await confirm({
+      title: `Borrar a ${v.name}`,
+      message: (
+        <p>
+          Se quita a {v.name} del Ranking NOVA. Sus resultados en los rankings oficiales no cambian.
+          {v.app && ' Su cuenta en la app no cambia.'}
+          {' '}Puedes restaurarlo con «Mostrar ocultos».
+        </p>
+      ),
+      confirmLabel: 'Borrar',
+      cancelLabel: 'Cancelar',
+      danger: true,
+    });
+    if (!ok) return false;
+    try {
+      await removal.mutateAsync({ ...v, restore: false });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const restorePlayer = (v: DeleteTarget) => {
+    if (!removal.isPending) removal.mutate({ ...v, restore: true });
+  };
 
   const saveOvr = useMutation({
     mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean; wasFixed: boolean; ctx: 'open' | 'category' }) =>
@@ -425,7 +490,7 @@ export function RankingNovaPage() {
 
       <p className="text-[12px] text-white/60">
         OVR en blanco = estimado · MANUAL = puesto por ti en el ranking · APP = tiene cuenta, es el OVR de su tarjeta
-        que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios) · Verificado = un admin
+        que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios) · ✓ = un admin
         confirmó su cuenta en la app.
         <br />
         Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
@@ -449,8 +514,10 @@ export function RankingNovaPage() {
               <th className="th w-20 text-right">OVR</th>
               <th className="th w-28 hidden sm:table-cell">Categoría</th>
               <th className="th hidden md:table-cell">Circuitos</th>
-              <th className="th w-28 hidden md:table-cell">Verificación</th>
-              <th className="th w-24 text-right sticky right-0 bg-night-900 md:static md:bg-transparent"><span className="sr-only">Acciones</span></th>
+              <th className="th w-12 text-center hidden md:table-cell" title="Verificado">
+                <span aria-hidden>✓</span><span className="sr-only">Verificado</span>
+              </th>
+              <th className="th w-28 text-right sticky right-0 bg-night-900 md:static md:bg-transparent"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
@@ -491,7 +558,7 @@ export function RankingNovaPage() {
                       {/* Un nombre largo se corta en varias líneas: la tabla no se desborda a 360 px. */}
                       <div className="font-medium [overflow-wrap:anywhere]">
                         {name}
-                        {e.hidden && <span className="ml-2 text-[11px] text-amber-300/90">oculto</span>}
+                        {e.hidden && <span className="ml-2 text-[11px] text-amber-300/90">borrado</span>}
                         {e.app_duplicate && <>{' '}<span className="ml-2 text-[11px] text-amber-300/90">duplicado</span></>}
                         {!e.season_active && <span className="ml-2 text-[11px] text-amber-300/90">inactivo</span>}
                       </div>
@@ -580,15 +647,37 @@ export function RankingNovaPage() {
                       {e.category_is_manual && <ManualTag what="Categoría" />}
                     </td>
                     <td className="td hidden md:table-cell"><Circuits list={e.circuits} /></td>
-                    <td className="td hidden md:table-cell"><VerificationBadge status={e.status} /></td>
+                    <td className="td text-center hidden md:table-cell"><VerificationBadge status={e.status} /></td>
                     <td className="td text-right sticky right-0 bg-night-900 md:static md:bg-transparent">
-                      <button
-                        className="btn-ghost !px-2 !py-1"
-                        aria-label={`Editar a ${name}`}
-                        onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e) })}
-                      >
-                        <IconEdit size={14} /> <span aria-hidden className="hidden sm:inline">Editar</span>
-                      </button>
+                      <div className="flex justify-end gap-1">
+                        <button
+                          className="btn-ghost !px-2 !py-1"
+                          aria-label={`Editar a ${name}`}
+                          onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e) })}
+                        >
+                          <IconEdit size={14} /> <span aria-hidden className="hidden sm:inline">Editar</span>
+                        </button>
+                        {e.hidden ? (
+                          <button
+                            className="btn-ghost !px-2 !py-1 text-[12px]"
+                            aria-label={`Restaurar a ${name}`}
+                            aria-disabled={removal.isPending}
+                            onClick={() => restorePlayer({ id: e.player_id, name, app: e.linked_in_app })}
+                          >
+                            Restaurar
+                          </button>
+                        ) : (
+                          <button
+                            className="btn-ghost !px-2 !py-1 text-red-300"
+                            aria-label={`Borrar a ${name}`}
+                            title="Borrar"
+                            aria-disabled={removal.isPending}
+                            onClick={() => void askDelete({ id: e.player_id, name, app: e.linked_in_app })}
+                          >
+                            <IconTrash size={14} />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 </Fragment>
@@ -629,7 +718,12 @@ export function RankingNovaPage() {
 
       <RankingNovaConfigSection />
 
-      <RankingNovaPlayerModal target={editing} onClose={() => setEditing(null)} />
+      <RankingNovaPlayerModal
+        target={editing}
+        onClose={() => setEditing(null)}
+        onDelete={askDelete}
+        onRestore={restorePlayer}
+      />
     </div>
   );
 }

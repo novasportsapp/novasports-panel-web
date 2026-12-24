@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { rankingNovaApi } from '@/api/endpoints';
 import { Modal } from '@/ui/Modal';
+import { IconTrash } from '@/ui/Icons';
 import { useToast } from '@/ui/Toast';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
@@ -120,11 +121,16 @@ export function ovrError(raw: string): string | null {
   return null;
 }
 
+type RemoveTarget = { id: string; name: string; app: boolean };
+
 export function RankingNovaPlayerModal({
-  target, onClose,
+  target, onClose, onDelete, onRestore,
 }: {
   target: RankingNovaTarget | null;
   onClose: () => void;
+  /** Pide confirmación y lo borra del Ranking NOVA; true si se borró. */
+  onDelete: (v: RemoveTarget) => Promise<boolean>;
+  onRestore: (v: RemoveTarget) => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -169,17 +175,19 @@ export function RankingNovaPlayerModal({
     if (!player || focusedFor.current === player.id) return;
     const id = player.id;
     const raf = requestAnimationFrame(() => {
-      focusedFor.current = id;
       const field = ovrRef.current;
       const dialog = field?.closest<HTMLElement>('[role="dialog"]');
+      // Si el campo todavía no está (el formulario llega en otro render), no se
+      // marca: el efecto vuelve a correr cuando aparece.
       if (!field || !dialog) return;
+      focusedFor.current = id;
       const active = document.activeElement;
       const inDialog = active === dialog || (!!active && dialog.contains(active));
       const onField = active instanceof HTMLInputElement || active instanceof HTMLSelectElement || active instanceof HTMLTextAreaElement;
       if (inDialog && !onField) field.focus();
     });
     return () => cancelAnimationFrame(raf);
-  }, [player]);
+  }, [player, !!form]);
 
   useEffect(() => {
     if (!target) {
@@ -210,7 +218,6 @@ export function RankingNovaPlayerModal({
     mutationFn: async () => {
       const patch = diff(player!, form!);
       if (Object.keys(patch).length) await rankingNovaApi.update(player!.id, patch);
-      if (form!.hidden !== player!.hidden) await rankingNovaApi.setHidden(player!.id, form!.hidden);
     },
     onSuccess: () => {
       toast.success('Jugador actualizado');
@@ -219,7 +226,7 @@ export function RankingNovaPlayerModal({
     },
     onError: (e) => {
       toast.error(e);
-      // Si guardó una parte (datos y no "oculto"), que el formulario lo muestre.
+      // Sin respuesta clara pudo guardarse igual: que el formulario lo muestre.
       refresh();
     },
     ...settle,
@@ -274,9 +281,10 @@ export function RankingNovaPlayerModal({
     ...NETWORK,
   });
 
+  const removeTarget: RemoveTarget = { id: player?.id ?? target?.id ?? '', name: target?.name ?? '', app: !!player?.app };
   const busy = save.isPending || clear.isPending || split.isPending || reactivate.isPending || unmark.isPending;
   const patch = player && form ? diff(player, form) : {};
-  const dirty = !!player && !!form && (Object.keys(patch).length > 0 || form.hidden !== player.hidden);
+  const dirty = !!player && !!form && Object.keys(patch).length > 0;
   const ovrMsg = form ? ovrError(form.ovr) : null;
   const catMsg = form ? ovrError(form.catOvr) : null;
 
@@ -317,12 +325,12 @@ export function RankingNovaPlayerModal({
         <p>
           Se borran la categoría, el nombre y la rama que pusiste
           {appFixed ? ', y el OVR que fijaste en la app (open y de categoría)' : ''}. Vuelve al OVR que calcula la app.
-          Si está oculto, seguirá oculto.
+          Si está borrado del Ranking NOVA, seguirá borrado.
         </p>
       ) : (
         <p>
           Se borran el OVR, la categoría, el nombre y la rama que pusiste. Vuelve al OVR estimado.
-          Si está oculto, seguirá oculto.
+          Si está borrado del Ranking NOVA, seguirá borrado.
         </p>
       ),
       confirmLabel: 'Quitar ajuste',
@@ -545,19 +553,48 @@ export function RankingNovaPlayerModal({
             </div>
           </div>
 
-          <div>
-            <label className="inline-flex items-center gap-2 text-sm select-none cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.hidden}
-                disabled={busy}
-                onChange={(e) => set('hidden', e.target.checked)}
-              />
-              Ocultar del Ranking NOVA
-            </label>
-            <p className="text-[11px] text-white/60 mt-1 ml-6">
-              No se borra. Puedes volver a mostrarlo activando «Mostrar ocultos».
-            </p>
+          {/* Borrar / restaurar (no toca los rankings oficiales ni la cuenta de la app) */}
+          <div className="flex flex-wrap items-center gap-3">
+            {player.hidden ? (
+              <>
+                <p className="text-[12.5px] text-amber-300/90">Está borrado del Ranking NOVA: no sale en el ranking ni en la app.</p>
+                <button
+                  type="button"
+                  className="btn !py-1.5"
+                  aria-disabled={busy || asking}
+                  onClick={() => {
+                    if (busy || asking) return;
+                    onRestore(removeTarget);
+                    onClose();
+                  }}
+                >
+                  Restaurar
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn-danger !py-1.5 inline-flex items-center gap-1.5"
+                  aria-label={`Borrar a ${removeTarget.name}`}
+                  aria-disabled={busy || asking || dirty}
+                  onClick={() => {
+                    if (busy || asking || dirty) return;
+                    setAsking(true);
+                    void onDelete(removeTarget)
+                      .then((done) => { if (done) onClose(); })
+                      .finally(() => setAsking(false));
+                  }}
+                >
+                  <IconTrash size={14} /> Borrar
+                </button>
+                <p className="text-[11px] text-white/60">
+                  {dirty
+                    ? 'Guarda o descarta los cambios antes de borrar.'
+                    : 'Lo quita del Ranking NOVA. Puedes restaurarlo con «Mostrar ocultos».'}
+                </p>
+              </>
+            )}
           </div>
 
           {/* Filas del jugador */}

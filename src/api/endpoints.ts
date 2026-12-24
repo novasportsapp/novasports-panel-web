@@ -446,6 +446,11 @@ export const rankingNovaApi = {
     apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/hide`, {
       method: 'POST', body: { hidden },
     }),
+  /** Quitarlo del Ranking NOVA (se puede restaurar; no toca los rankings oficiales). */
+  remove: (id: string) =>
+    apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/delete`, { method: 'POST' }),
+  restore: (id: string) =>
+    apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/restore`, { method: 'POST' }),
   split: (id: string, entryIds: string[]) =>
     apiRequest<{ player_id: string; new_player_id: string | null; moved_entries: number }>(
       `/admin/ranking-nova/players/${id}/split`, { method: 'POST', body: { entry_ids: entryIds } }
@@ -475,7 +480,7 @@ export const rankingNovaApi = {
       query: { q, gender: opts.gender, exclude: opts.exclude },
     }),
   config: () => apiRequest<RankingNovaConfig>('/admin/ranking-nova/config'),
-  updateCircuit: (familyLabel: string, body: Partial<{ ovr_adjust: number; current_season: number | null; is_active: boolean }>) =>
+  updateCircuit: (familyLabel: string, body: Partial<{ current_season: number | null; is_active: boolean }>) =>
     apiRequest<{ config: RankingNovaConfig; ranking_nova_recalculated: boolean }>(
       `/admin/ranking-nova/config/circuits/${encodeURIComponent(familyLabel)}`, { method: 'PATCH', body }
     ),

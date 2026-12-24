@@ -845,7 +845,6 @@ export type RankingNovaSearchPlayer = {
 
 export type RankingNovaCircuitConfig = {
   family_label: string;
-  ovr_adjust: number;
   current_season: number | null;
   effective_season: number | null;
   is_active: boolean;
