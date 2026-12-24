@@ -25,6 +25,12 @@ export const IconEdit = ({ size, className }: P) => (
     <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
   </svg>
 );
+export const IconRestore = ({ size, className }: P) => (
+  <svg {...base(size)} className={className}>
+    <path d="M3 7v6h6" />
+    <path d="M21 17a9 9 0 0 0-15-6.7L3 13" />
+  </svg>
+);
 export const IconRefresh = ({ size, className }: P) => (
   <svg {...base(size)} className={className}>
     <polyline points="23 4 23 10 17 10" />

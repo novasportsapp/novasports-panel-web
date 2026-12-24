@@ -601,7 +601,7 @@ export function RankingNovaPlayerModal({
                 <p className="text-[11px] text-white/60">
                   {dirty
                     ? 'Guarda o descarta los cambios antes de borrar.'
-                    : 'Lo quita del Ranking NOVA. Puedes restaurarlo con «Mostrar borrados y repetidos».'}
+                    : 'Lo quita del Ranking NOVA. Puedes restaurarlo con «Mostrar borrados y duplicados».'}
                 </p>
               </>
             )}

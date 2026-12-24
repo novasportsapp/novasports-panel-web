@@ -9,7 +9,7 @@ import { SegmentedControl, type Segment } from '@/ui/SegmentedControl';
 import { SkeletonRows } from '@/ui/Skeleton';
 import { EmptyState } from '@/ui/EmptyState';
 import { Modal } from '@/ui/Modal';
-import { IconCheck, IconEdit, IconSearch, IconTrash } from '@/ui/Icons';
+import { IconCheck, IconEdit, IconRestore, IconSearch, IconTrash } from '@/ui/Icons';
 import { useToast } from '@/ui/Toast';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
@@ -68,7 +68,7 @@ function useDebounced<T>(value: T, ms = 300): T {
   return v;
 }
 
-/** ✓ verde = un admin confirmó su cuenta en la app; círculo gris vacío = sin verificar. */
+/** ✓ verde = un admin confirmó su cuenta en la app; guion gris = sin verificar. */
 function VerificationBadge({ status }: { status: RankingNovaEntry['status'] }) {
   return status === 'verified' ? (
     <span
@@ -80,12 +80,9 @@ function VerificationBadge({ status }: { status: RankingNovaEntry['status'] }) {
       <IconCheck size={12} />
     </span>
   ) : (
-    <span
-      role="img"
-      aria-label="Sin verificar"
-      title="Sin verificar"
-      className="inline-block h-3.5 w-3.5 rounded-full border border-white/25"
-    />
+    <span role="img" aria-label="Sin verificar" title="Sin verificar" className="text-white/35 font-mono">
+      –
+    </span>
   );
 }
 
@@ -231,7 +228,7 @@ export function RankingNovaPage() {
   const removal = useMutation({
     mutationFn: (v: DeleteTarget & { restore: boolean }) =>
       v.restore ? rankingNovaApi.restore(v.id) : rankingNovaApi.remove(v.id),
-    onSuccess: (_r, v) => {
+    onSuccess: async (_r, v) => {
       if (v.restore) toast.success(`${v.name} volvió al Ranking NOVA`);
       else toast.push('success', `${v.name} ya no está en el Ranking NOVA${
         v.sharedName !== undefined ? `. Se mostrará la otra fila de la misma cuenta (${v.sharedName || 'otro jugador'})` : ''
@@ -239,9 +236,10 @@ export function RankingNovaPage() {
         label: 'Deshacer',
         onClick: () => removal.mutate({ ...v, restore: true }),
       });
-      qc.invalidateQueries({ queryKey: ['ranking-nova'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
+      // Espera la lista nueva: el foco va a una fila que ya está en pantalla.
+      await qc.invalidateQueries({ queryKey: ['ranking-nova'] });
     },
     onError: (e) => {
       toast.error(e);
@@ -249,6 +247,24 @@ export function RankingNovaPage() {
     },
     ...NETWORK,
   });
+
+  /**
+   * Después de borrar, el foco va a la fila siguiente (su «Editar»), o a la
+   * anterior si era la última, o a la tabla. Si hay un diálogo abierto (el
+   * editor cerrándose), espera a que se vaya para que su foco no lo pise.
+   */
+  const focusAfterDelete = (next: string | undefined, prev: string | undefined, tries = 30) => {
+    requestAnimationFrame(() => {
+      if (document.querySelector('[role="dialog"]') && tries > 0) {
+        focusAfterDelete(next, prev, tries - 1);
+        return;
+      }
+      const root = tableRef.current;
+      const btn = (id?: string) =>
+        id ? root?.querySelector<HTMLButtonElement>(`[data-row-edit="${CSS.escape(id)}"]`) : null;
+      (btn(next) ?? btn(prev) ?? root)?.focus();
+    });
+  };
 
   /** Pide confirmación y borra. Devuelve true si se borró. */
   const askDelete = async (v: DeleteTarget): Promise<boolean> => {
@@ -259,7 +275,7 @@ export function RankingNovaPage() {
         <p>
           Se quita a {v.name} del Ranking NOVA. Sus resultados en los rankings oficiales no cambian.
           {v.app && ' Su cuenta en la app no cambia.'}
-          {' '}Puedes restaurarlo con «Mostrar borrados y repetidos».
+          {' '}Puedes restaurarlo con «Mostrar borrados y duplicados».
         </p>
       ),
       confirmLabel: 'Borrar',
@@ -267,8 +283,13 @@ export function RankingNovaPage() {
       danger: true,
     });
     if (!ok) return false;
+    // Vecinos en la página, antes de que la fila se vaya.
+    const ids = [...(tableRef.current?.querySelectorAll<HTMLElement>('tr[data-row-player]') ?? [])]
+      .map((tr) => tr.dataset.rowPlayer!);
+    const at = ids.indexOf(v.id);
     try {
       await removal.mutateAsync({ ...v, restore: false });
+      focusAfterDelete(at >= 0 ? ids[at + 1] : undefined, at > 0 ? ids[at - 1] : undefined);
       return true;
     } catch {
       return false;
@@ -481,7 +502,7 @@ export function RankingNovaPage() {
               checked={includeHidden}
               onChange={(e) => { setIncludeHidden(e.target.checked); setOffset(0); }}
             />
-            Mostrar borrados y repetidos
+            Mostrar borrados y duplicados
           </label>
           <label className="inline-flex items-center gap-2 text-[13px] text-white/70 select-none cursor-pointer">
             <input
@@ -504,8 +525,8 @@ export function RankingNovaPage() {
       <p className="text-[12px] text-white/60">
         OVR en blanco = estimado · MANUAL = puesto por ti en el ranking · APP = tiene cuenta, es el OVR de su tarjeta
         que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios) · ✓ = un admin
-        confirmó su cuenta en la app. «Mostrar borrados y repetidos» muestra también a los que borraste (con
-        «Restaurar») y las filas repetidas de una misma cuenta, que no tienen puesto.
+        confirmó su cuenta en la app · – = sin verificar. «Mostrar borrados y duplicados» muestra también a los que borraste (con
+        «Restaurar») y las filas duplicadas de una misma cuenta, que no tienen puesto.
         <br />
         Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
         Si dice APP o APP FIJO, el cambio se aplica en su tarjeta de la app y se pide confirmación.
@@ -523,7 +544,7 @@ export function RankingNovaPage() {
           <thead className="bg-white/[.02]">
             <tr>
               <th className="th w-14 hidden sm:table-cell">#</th>
-              <th className="th min-w-[130px] sm:min-w-[160px]">Jugador</th>
+              <th className="th min-w-[100px] sm:min-w-[160px]">Jugador</th>
               {isAge && <th className="th w-28 hidden sm:table-cell">Grupo de edad</th>}
               <th className="th w-20 text-right">OVR</th>
               <th className="th w-28 hidden sm:table-cell">Categoría</th>
@@ -531,7 +552,7 @@ export function RankingNovaPage() {
               <th className="th w-12 text-center hidden md:table-cell" title="Verificado">
                 <span aria-hidden>✓</span><span className="sr-only">Verificado</span>
               </th>
-              <th className="th w-28 text-right sticky right-0 bg-night-900 md:static md:bg-transparent"><span className="sr-only">Acciones</span></th>
+              <th className="th w-14 sm:w-28 text-right sticky right-0 bg-night-900 md:static md:bg-transparent"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
@@ -564,11 +585,11 @@ export function RankingNovaPage() {
                       <td colSpan={cols} className="td bg-white/[.03] text-[12px] font-semibold text-white/70">{title}</td>
                     </tr>
                   )}
-                  <tr className={'hover:bg-white/[.02] ' + (e.hidden || e.app_duplicate ? 'opacity-60' : '')}>
+                  <tr data-row-player={e.player_id} className={'hover:bg-white/[.02] ' + (e.hidden || e.app_duplicate ? 'opacity-60' : '')}>
                     <td className="td text-white/60 tabular-nums font-mono text-[12px] hidden sm:table-cell">
                       {e.position ?? '—'}
                     </td>
-                    <td className="td min-w-[130px] sm:min-w-[160px]">
+                    <td className="td min-w-[100px] sm:min-w-[160px]">
                       {/* Un nombre largo se corta en varias líneas: la tabla no se desborda a 360 px. */}
                       <div className="font-medium [overflow-wrap:anywhere]">
                         {name}
@@ -663,9 +684,11 @@ export function RankingNovaPage() {
                     <td className="td hidden md:table-cell"><Circuits list={e.circuits} /></td>
                     <td className="td text-center hidden md:table-cell"><VerificationBadge status={e.status} /></td>
                     <td className="td text-right sticky right-0 bg-night-900 md:static md:bg-transparent">
-                      <div className="flex justify-end gap-1">
+                      {/* En el celular, apilados: la columna fija no tapa el OVR. */}
+                      <div className="flex flex-col items-end gap-3 sm:flex-row sm:justify-end sm:items-center sm:gap-2">
                         <button
                           className="btn-ghost !px-2 !py-1"
+                          data-row-edit={e.player_id}
                           aria-label={`Editar a ${name}`}
                           onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e), sharedName: sharedNameOf(e) })}
                         >
@@ -675,10 +698,11 @@ export function RankingNovaPage() {
                           <button
                             className="btn-ghost !px-2 !py-1 text-[12px]"
                             aria-label={`Restaurar a ${name}`}
+                            title="Restaurar"
                             aria-disabled={removal.isPending}
                             onClick={() => restorePlayer({ id: e.player_id, name, app: e.linked_in_app })}
                           >
-                            Restaurar
+                            <IconRestore size={14} /> <span aria-hidden className="hidden sm:inline">Restaurar</span>
                           </button>
                         ) : (
                           <button
