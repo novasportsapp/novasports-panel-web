@@ -74,7 +74,7 @@ function diff(p: RankingNovaPlayer, f: Form): RankingNovaManualPatch {
   return patch;
 }
 
-function ovrError(raw: string): string | null {
+export function ovrError(raw: string): string | null {
   if (raw.trim() === '') return null;
   if (!/^\d{1,2}$/.test(raw.trim())) return 'Escribe un número entero entre 1 y 99.';
   const n = Number(raw);

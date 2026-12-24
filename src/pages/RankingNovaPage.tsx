@@ -20,6 +20,7 @@ import {
   type RankingNovaTarget,
 } from './RankingNovaPlayerModal';
 import { RankingNovaConfigSection, signed, useRankingNovaRules } from './RankingNovaConfigSection';
+import { ManualTag, RankingNovaOvrCell } from './RankingNovaOvrCell';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 
 const PAGE_SIZE = 50;
@@ -72,15 +73,6 @@ function VerificationBadge({ status }: { status: RankingNovaEntry['status'] }) {
     <span className="badge border border-emerald-400/40 bg-emerald-400/10 text-emerald-300">Verificado</span>
   ) : (
     <span className="badge border border-white/15 bg-white/[.04] text-white/60">Sin verificar</span>
-  );
-}
-
-function ManualTag({ what }: { what: string }) {
-  return (
-    <span className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-nova-cyan/20 text-nova-cyan align-middle">
-      <span aria-hidden>MANUAL</span>
-      <span className="sr-only">{what} puesto a mano</span>
-    </span>
   );
 }
 
@@ -139,6 +131,11 @@ export function RankingNovaPage() {
   const confirm = useConfirm();
   const search = useDebounced(q.trim());
   const recalcSending = useRef(false);
+  // OVR desde la tabla: una celda en edición a la vez y un envío a la vez.
+  const [ovrEditing, setOvrEditing] = useState<string | null>(null);
+  const ovrSending = useRef(false);
+  const ovrButtons = useRef(new Map<string, HTMLButtonElement>());
+  const focusOvrCell = (key: string) => requestAnimationFrame(() => ovrButtons.current.get(key)?.focus());
   const { fepad, penalty } = useRankingNovaRules();
 
   const isAge = tab === 'sub' || tab === 'seniors';
@@ -182,6 +179,40 @@ export function RankingNovaPage() {
     onSettled: () => { recalcSending.current = false; },
     ...NETWORK,
   });
+
+  const saveOvr = useMutation({
+    mutationFn: (v: { key: string; id: string; name: string; value: number | null }) =>
+      rankingNovaApi.update(v.id, { manual_ovr: v.value }),
+    onSuccess: async (_r, v) => {
+      toast.success(v.value == null ? `${v.name} vuelve al OVR estimado` : `OVR de ${v.name}: ${v.value}`);
+      qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
+      qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
+      // El puesto puede cambiar: el campo sigue con el spinner hasta que llega la lista nueva.
+      await qc.invalidateQueries({ queryKey: ['ranking-nova'] });
+    },
+    onError: (e) => {
+      toast.error(e);
+      // Sin respuesta clara pudo guardarse igual: la lista se refresca.
+      qc.invalidateQueries({ queryKey: ['ranking-nova'] });
+    },
+    onSettled: (_r, _e, v) => {
+      ovrSending.current = false;
+      setOvrEditing((k) => (k === v.key ? null : k));
+      focusOvrCell(v.key);
+    },
+    ...NETWORK,
+  });
+
+  const submitOvr = (key: string, id: string, name: string, value: number | null) => {
+    if (ovrSending.current || saveOvr.isPending) return;
+    ovrSending.current = true;
+    saveOvr.mutate({ key, id, name, value });
+  };
+
+  const cancelOvr = (key: string) => {
+    setOvrEditing((k) => (k === key ? null : k));
+    focusOvrCell(key);
+  };
 
   const askRecalc = async () => {
     if (recalcSending.current || recalc.isPending) return;
@@ -350,6 +381,8 @@ export function RankingNovaPage() {
 
       <p className="text-[12px] text-white/60">
         OVR en blanco = estimado · OVR en celeste con MANUAL = puesto por ti · Verificado = un admin confirmó su cuenta en la app.
+        <br />
+        Toca un OVR para cambiarlo.
       </p>
 
       {/* Tabla */}
@@ -390,8 +423,9 @@ export function RankingNovaPage() {
             {entries.map((e, i) => {
               const title = groupTitle(e, entries[i - 1]);
               const name = e.display_name || 'Jugador';
+              const rowKey = `${e.player_id}-${e.age_bracket ?? 'open'}`;
               return (
-                <Fragment key={`${e.player_id}-${e.age_bracket ?? 'open'}`}>
+                <Fragment key={rowKey}>
                   {title && (
                     <tr>
                       <td colSpan={cols} className="td bg-white/[.03] text-[12px] font-semibold text-white/70">{title}</td>
@@ -428,16 +462,27 @@ export function RankingNovaPage() {
                       </td>
                     )}
                     <td className="td text-right">
-                      <span className={'font-bold tabular-nums text-[14px] ' + (e.ovr_is_manual ? 'text-nova-cyan' : 'text-white')}>
-                        {formatOvr(e.ovr)}
-                      </span>
-                      {e.ovr_is_manual && <ManualTag what="OVR" />}
-                      {!e.ovr_is_manual && e.has_open && e.estimated_season === 'previous' && (
-                        <div className="text-[10px] text-white/60">temp. anterior</div>
-                      )}
-                      {isAge && !e.ovr_is_manual && e.has_open && (
-                        <div className="text-[10px] text-white/60">del open</div>
-                      )}
+                      <RankingNovaOvrCell
+                        entry={e}
+                        name={name}
+                        editing={ovrEditing === rowKey}
+                        saving={saveOvr.isPending && saveOvr.variables?.key === rowKey}
+                        locked={saveOvr.isPending}
+                        onStart={() => setOvrEditing(rowKey)}
+                        onCancel={() => cancelOvr(rowKey)}
+                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value)}
+                        buttonRef={(el) => {
+                          if (el) ovrButtons.current.set(rowKey, el);
+                          else ovrButtons.current.delete(rowKey);
+                        }}
+                      >
+                        {!e.ovr_is_manual && e.has_open && e.estimated_season === 'previous' && (
+                          <div className="text-[10px] text-white/60">temp. anterior</div>
+                        )}
+                        {isAge && !e.ovr_is_manual && e.has_open && (
+                          <div className="text-[10px] text-white/60">del open</div>
+                        )}
+                      </RankingNovaOvrCell>
                     </td>
                     <td className="td text-white/75 hidden sm:table-cell">
                       {e.category ? (NOVA_CATEGORY_LABEL[e.category] ?? e.category_label ?? e.category) : (
