@@ -30,6 +30,7 @@ export function AppLayout() {
 
           <nav className="flex items-center gap-0.5 ml-2">
             <TopNav to="/leaderboard">Leaderboard</TopNav>
+            <TopNav to="/ranking-nova">Ranking NOVA</TopNav>
             <TopNav to="/rankings">Rankings</TopNav>
             <TopNav to="/users">Usuarios</TopNav>
             <TopNav to="/coaches" badge={coachesCount}>Coaches</TopNav>

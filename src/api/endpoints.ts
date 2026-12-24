@@ -11,6 +11,8 @@ import type {
   ContextOvrState,
   OvrContext,
   PartnerBenefit,
+  RankingNovaGroup, RankingNovaGender, RankingNovaListResult, RankingNovaPlayerDetail,
+  RankingNovaPlayer, RankingNovaManualPatch, RankingNovaDuplicatesResult, RankingNovaRecalcSummary,
 } from '@/types';
 
 // ---------- auth ----------
@@ -400,6 +402,62 @@ export const leaderboardApi = {
     apiRequest<NovaLeaderboardResult>('/admin/leaderboard', {
       query: filter as any,
     }),
+};
+
+// ---------- Ranking NOVA ----------
+export type RankingNovaFilter = {
+  group: RankingNovaGroup;
+  gender?: RankingNovaGender;
+  age_bracket?: string;
+  q?: string;
+  include_hidden?: boolean;
+  limit?: number;
+  offset?: number;
+};
+
+/** Categorías de edad de los tableros FEPAD, por grupo. */
+export const RANKING_NOVA_AGE_BRACKETS: Record<'sub' | 'seniors', { id: string; label: string }[]> = {
+  sub: [
+    { id: 'JUNIOR_U18', label: 'Sub-18' },
+    { id: 'JUNIOR_U16', label: 'Sub-16' },
+    { id: 'JUNIOR_U14', label: 'Sub-14' },
+    { id: 'JUNIOR_U12', label: 'Sub-12' },
+  ],
+  seniors: [
+    { id: 'SENIOR_40', label: '+40' },
+    { id: 'SENIOR_45', label: '+45' },
+    { id: 'SENIOR_50', label: '+50' },
+    { id: 'SENIOR_55', label: '+55' },
+  ],
+};
+
+export const rankingNovaApi = {
+  list: (filter: RankingNovaFilter) =>
+    apiRequest<RankingNovaListResult>('/admin/ranking-nova', { query: filter as any }),
+  player: (id: string) =>
+    apiRequest<RankingNovaPlayerDetail>(`/admin/ranking-nova/players/${id}`),
+  update: (id: string, body: RankingNovaManualPatch) =>
+    apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}`, { method: 'PATCH', body }),
+  setHidden: (id: string, hidden: boolean) =>
+    apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/hide`, {
+      method: 'POST', body: { hidden },
+    }),
+  split: (id: string, entryIds: string[]) =>
+    apiRequest<{ player_id: string; new_player_id: string | null; moved_entries: number }>(
+      `/admin/ranking-nova/players/${id}/split`, { method: 'POST', body: { entry_ids: entryIds } }
+    ),
+  merge: (sourceId: string, targetId: string) =>
+    apiRequest<{ player_id: string; merged_from: string }>('/admin/ranking-nova/merge', {
+      method: 'POST', body: { source_id: sourceId, target_id: targetId },
+    }),
+  markNotSame: (a: string, b: string) =>
+    apiRequest<{ player_a: string; player_b: string }>('/admin/ranking-nova/not-same', {
+      method: 'POST', body: { player_a: a, player_b: b },
+    }),
+  duplicates: (filter: { gender?: RankingNovaGender; limit?: number; offset?: number } = {}) =>
+    apiRequest<RankingNovaDuplicatesResult>('/admin/ranking-nova/duplicates', { query: filter as any }),
+  recalculate: () =>
+    apiRequest<{ summary: RankingNovaRecalcSummary }>('/admin/ranking-nova/recalculate', { method: 'POST' }),
 };
 
 // ---------- partner benefits ("Beneficios") ----------

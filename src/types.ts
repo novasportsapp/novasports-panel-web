@@ -649,3 +649,127 @@ export type PartnerBenefit = {
   created_at: string;
   updated_at: string;
 };
+
+// ---------- Ranking NOVA (backend: /admin/ranking-nova) ----------
+export type RankingNovaGroup = 'open' | 'sub' | 'seniors';
+export type RankingNovaGender = 'male' | 'female';
+
+export type RankingNovaEntry = {
+  player_id: string;
+  /** null si está oculto: no ocupa puesto. */
+  position: number | null;
+  display_name: string | null;
+  auto_display_name: string | null;
+  gender: RankingNovaGender;
+  gender_is_manual: boolean;
+  /** Solo en Sub y Seniors. */
+  age_bracket: string | null;
+  age_bracket_label: string | null;
+  ovr: number | null;
+  ovr_is_manual: boolean;
+  estimated_ovr: number | null;
+  /** OVR por puesto en la categoría de edad (Sub y Seniors). */
+  bracket_ovr: number | null;
+  best_position: number | null;
+  category: string | null;
+  category_label: string | null;
+  category_is_manual: boolean;
+  circuits: string[];
+  has_open: boolean;
+  hidden: boolean;
+  status: 'verified' | 'estimated';
+  linked_in_app: boolean;
+  entry_count: number;
+};
+
+export type RankingNovaListResult = {
+  group: RankingNovaGroup;
+  total: number;
+  limit: number;
+  offset: number;
+  entries: RankingNovaEntry[];
+};
+
+export type RankingNovaPlayer = {
+  id: string;
+  display_name: string | null;
+  auto_display_name: string | null;
+  gender: RankingNovaGender;
+  gender_is_manual: boolean;
+  ovr: number | null;
+  ovr_is_manual: boolean;
+  estimated_ovr: number | null;
+  category: string | null;
+  category_label: string | null;
+  category_is_manual: boolean;
+  estimated_category: string | null;
+  manual_ovr: number | null;
+  manual_category: string | null;
+  manual_display_name: string | null;
+  manual_gender: RankingNovaGender | null;
+  has_manual: boolean;
+  hidden: boolean;
+  circuits: string[];
+  has_open: boolean;
+  entry_count: number;
+  manual_updated_at: string | null;
+};
+
+export type RankingNovaPlayerRowEntry = {
+  entry_id: string;
+  ranking_id: string | null;
+  ranking_name: string;
+  family_label: string;
+  age_bracket: string;
+  age_bracket_label: string | null;
+  season_year: number | null;
+  player_name: string | null;
+  position: number | null;
+  category: string | null;
+  category_label: string | null;
+  ovr: number | null;
+  pinned: boolean;
+  linked_in_app: boolean;
+  verified: boolean;
+};
+
+export type RankingNovaPlayerDetail = {
+  player: RankingNovaPlayer;
+  rows: RankingNovaPlayerRowEntry[];
+};
+
+export type RankingNovaManualPatch = Partial<{
+  manual_ovr: number | null;
+  manual_category: string | null;
+  manual_display_name: string | null;
+  manual_gender: RankingNovaGender | null;
+  clear_manual: true;
+}>;
+
+export type RankingNovaCandidateSide = { id: string; name: string | null; ovr: number | null; circuits: string[] };
+
+export type RankingNovaCandidate = {
+  gender: RankingNovaGender;
+  similarity: number;
+  a: RankingNovaCandidateSide;
+  b: RankingNovaCandidateSide;
+};
+
+export type RankingNovaDuplicatesResult = {
+  total: number;
+  limit: number;
+  offset: number;
+  candidates: RankingNovaCandidate[];
+};
+
+export type RankingNovaRecalcSummary = Partial<{
+  players: number;
+  open_male: number;
+  open_female: number;
+  age_rows: number;
+  entries: number;
+  skipped_entries: number;
+  created_players: number;
+  removed_players: number;
+  duration_ms: number;
+}>;

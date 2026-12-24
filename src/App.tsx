@@ -12,6 +12,7 @@ import TournamentWinsPage from '@/pages/TournamentWinsPage';
 import { StoragePage } from '@/pages/StoragePage';
 import { AdminsPage } from '@/pages/AdminsPage';
 import { LeaderboardPage } from '@/pages/LeaderboardPage';
+import { RankingNovaPage } from '@/pages/RankingNovaPage';
 import { BenefitsPage } from '@/pages/BenefitsPage';
 import { AppLayout } from '@/layout/AppLayout';
 import { ConfirmProvider } from '@/ui/Confirm';
@@ -70,6 +71,14 @@ export default function App() {
                 element={
                   <ErrorBoundary label="el Leaderboard">
                     <LeaderboardPage />
+                  </ErrorBoundary>
+                }
+              />
+              <Route
+                path="/ranking-nova"
+                element={
+                  <ErrorBoundary label="el Ranking NOVA">
+                    <RankingNovaPage />
                   </ErrorBoundary>
                 }
               />
