@@ -134,8 +134,22 @@ export function RankingNovaPage() {
   // OVR desde la tabla: una celda en edición a la vez y un envío a la vez.
   const [ovrEditing, setOvrEditing] = useState<string | null>(null);
   const ovrSending = useRef(false);
+  const ovrInvalid = useRef(false);
   const ovrButtons = useRef(new Map<string, HTMLButtonElement>());
-  const focusOvrCell = (key: string) => requestAnimationFrame(() => ovrButtons.current.get(key)?.focus());
+  const tableRef = useRef<HTMLDivElement>(null);
+  /**
+   * El foco vuelve a la celda; si la fila ya no está en esta página, a la tabla.
+   * Nunca se mueve con un modal abierto.
+   */
+  const [ovrFocus, setOvrFocus] = useState<string | null>(null);
+  const focusOvrCell = (key: string) => setOvrFocus(key);
+  // Después del render que cierra el campo, cuando el botón ya existe.
+  useEffect(() => {
+    if (!ovrFocus || ovrEditing === ovrFocus) return;
+    setOvrFocus(null);
+    if (document.querySelector('[role="dialog"]')) return;
+    (ovrButtons.current.get(ovrFocus) ?? tableRef.current)?.focus();
+  }, [ovrFocus, ovrEditing]);
   const { fepad, penalty } = useRankingNovaRules();
 
   const isAge = tab === 'sub' || tab === 'seniors';
@@ -153,6 +167,12 @@ export function RankingNovaPage() {
 
   // La búsqueda cambia con retraso: la página vuelve a la primera cuando llega.
   useEffect(() => { setOffset(0); }, [search]);
+
+  // Al cambiar de pestaña, página, filtro o búsqueda, la celda en edición se cierra sin guardar.
+  useEffect(() => {
+    setOvrEditing(null);
+    ovrInvalid.current = false;
+  }, [tab, gender, bracket, search, includeHidden, inactive, offset]);
 
   const query = useQuery({
     queryKey: ['ranking-nova', filter],
@@ -181,10 +201,11 @@ export function RankingNovaPage() {
   });
 
   const saveOvr = useMutation({
-    mutationFn: (v: { key: string; id: string; name: string; value: number | null }) =>
+    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null }) =>
       rankingNovaApi.update(v.id, { manual_ovr: v.value }),
     onSuccess: async (_r, v) => {
-      toast.success(v.value == null ? `${v.name} vuelve al OVR estimado` : `OVR de ${v.name}: ${v.value}`);
+      const before = ` (antes ${formatOvr(v.before)})`;
+      toast.success(v.value == null ? `${v.name} vuelve al OVR estimado${before}` : `OVR de ${v.name}: ${v.value}${before}`);
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
       // El puesto puede cambiar: el campo sigue con el spinner hasta que llega la lista nueva.
@@ -197,21 +218,34 @@ export function RankingNovaPage() {
     },
     onSettled: (_r, _e, v) => {
       ovrSending.current = false;
+      // Solo si el foco sigue en el campo (o cayó en body): si el admin se fue a otro lado, no se lo quitamos.
+      const active = document.activeElement;
+      const stayed = active === document.body || (active instanceof HTMLElement && active.dataset.ovrInput === v.key);
       setOvrEditing((k) => (k === v.key ? null : k));
-      focusOvrCell(v.key);
+      if (stayed) focusOvrCell(v.key);
     },
     ...NETWORK,
   });
 
-  const submitOvr = (key: string, id: string, name: string, value: number | null) => {
+  const submitOvr = (key: string, id: string, name: string, value: number | null, before: number | null) => {
     if (ovrSending.current || saveOvr.isPending) return;
     ovrSending.current = true;
-    saveOvr.mutate({ key, id, name, value });
+    saveOvr.mutate({ key, id, name, value, before });
   };
 
-  const cancelOvr = (key: string) => {
+  const cancelOvr = (key: string, refocus: boolean) => {
     setOvrEditing((k) => (k === key ? null : k));
-    focusOvrCell(key);
+    if (refocus) focusOvrCell(key);
+  };
+
+  const startOvr = (key: string) => {
+    // Con un valor no válido abierto en otra celda, no se pierde lo escrito: el foco vuelve ahí.
+    if (ovrEditing && ovrEditing !== key && ovrInvalid.current) {
+      document.querySelector<HTMLInputElement>(`[data-ovr-input="${CSS.escape(ovrEditing)}"]`)?.focus();
+      return;
+    }
+    ovrInvalid.current = false;
+    setOvrEditing(key);
   };
 
   const askRecalc = async () => {
@@ -242,9 +276,9 @@ export function RankingNovaPage() {
   const stale = query.isPlaceholderData;
   const sm = useMinWidth(640);
   const md = useMinWidth(768);
-  // Columnas visibles: Jugador, [Grupo de edad], OVR y Editar siempre; # y Categoría
+  // Columnas visibles: Jugador, OVR y Editar siempre; #, Categoría y [Grupo de edad]
   // desde sm; Circuitos y Verificación desde md.
-  const cols = 3 + (isAge ? 1 : 0) + (sm ? 2 : 0) + (md ? 2 : 0);
+  const cols = 3 + (isAge && sm ? 1 : 0) + (sm ? 2 : 0) + (md ? 2 : 0);
   const hasFilters = !!search || includeHidden || inactive || (isAge && (!!bracket || gender !== 'male'));
 
   useStepBackWhenEmpty(entries.length, offset, PAGE_SIZE, query.isSuccess && !query.isFetching, setOffset);
@@ -382,18 +416,23 @@ export function RankingNovaPage() {
       <p className="text-[12px] text-white/60">
         OVR en blanco = estimado · OVR en celeste con MANUAL = puesto por ti · Verificado = un admin confirmó su cuenta en la app.
         <br />
-        Toca un OVR para cambiarlo.
+        Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
       </p>
 
       {/* Tabla */}
-      <div className={'card relative overflow-x-auto transition-opacity ' + (stale ? 'opacity-50 pointer-events-none' : '')} aria-busy={query.isFetching}>
+      <div
+        ref={tableRef}
+        tabIndex={-1}
+        className={'card relative overflow-x-auto transition-opacity ' + (stale ? 'opacity-50 pointer-events-none' : '')}
+        aria-busy={query.isFetching}
+      >
         {stale && <div className="sr-only" role="status">Cargando…</div>}
         <table className="w-full">
           <thead className="bg-white/[.02]">
             <tr>
               <th className="th w-14 hidden sm:table-cell">#</th>
               <th className="th min-w-[130px] sm:min-w-[160px]">Jugador</th>
-              {isAge && <th className="th w-28">Grupo de edad</th>}
+              {isAge && <th className="th w-28 hidden sm:table-cell">Grupo de edad</th>}
               <th className="th w-20 text-right">OVR</th>
               <th className="th w-28 hidden sm:table-cell">Categoría</th>
               <th className="th hidden md:table-cell">Circuitos</th>
@@ -444,6 +483,10 @@ export function RankingNovaPage() {
                       {(() => {
                         const notes = [
                           isAge && bracket ? NOVA_GENDER_LABEL[e.gender] : null,
+                          // En pantallas angostas no hay columna «Grupo de edad»: el puesto va aquí.
+                          isAge && !sm && e.best_position != null
+                            ? `puesto ${e.best_position}${e.bracket_season === 'previous' ? ' · temp. anterior' : ''}`
+                            : null,
                           e.gender_is_manual ? 'rama puesta a mano' : null,
                           e.manual_active ? 'reactivado a mano' : null,
                           e.linked_in_app && e.status !== 'verified' ? 'vinculado en la app, sin verificar' : null,
@@ -452,7 +495,7 @@ export function RankingNovaPage() {
                       })()}
                     </td>
                     {isAge && (
-                      <td className="td text-white/70">
+                      <td className="td text-white/70 hidden sm:table-cell">
                         <div>{e.age_bracket_label ?? '—'}</div>
                         {e.best_position != null && (
                           <div className="text-[11px] text-white/60">
@@ -465,12 +508,15 @@ export function RankingNovaPage() {
                       <RankingNovaOvrCell
                         entry={e}
                         name={name}
+                        rowKey={rowKey}
+                        isAge={isAge}
                         editing={ovrEditing === rowKey}
                         saving={saveOvr.isPending && saveOvr.variables?.key === rowKey}
                         locked={saveOvr.isPending}
-                        onStart={() => setOvrEditing(rowKey)}
-                        onCancel={() => cancelOvr(rowKey)}
-                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value)}
+                        onStart={() => startOvr(rowKey)}
+                        onCancel={(refocus) => cancelOvr(rowKey, refocus)}
+                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value, e.ovr)}
+                        onInvalidChange={(invalid) => { if (ovrEditing === rowKey) ovrInvalid.current = invalid; }}
                         buttonRef={(el) => {
                           if (el) ovrButtons.current.set(rowKey, el);
                           else ovrButtons.current.delete(rowKey);

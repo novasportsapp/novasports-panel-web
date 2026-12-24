@@ -10,10 +10,14 @@ import type { RankingNovaEntry } from '@/types';
  * guarda, Escape cancela. Vacío = quitar el OVR manual (pide confirmación).
  */
 export function RankingNovaOvrCell({
-  entry, name, editing, saving, locked, onStart, onCancel, onSubmit, buttonRef, children,
+  entry, name, rowKey, isAge, editing, saving, locked, onStart, onCancel, onSubmit, onInvalidChange, buttonRef, children,
 }: {
   entry: RankingNovaEntry;
   name: string;
+  /** Marca el campo para que la página sepa si el foco sigue en él. */
+  rowKey: string;
+  /** Sub y Seniors: el OVR manual vale para todas las pestañas del jugador. */
+  isAge: boolean;
   /** Esta celda es la que está en edición (solo una a la vez). */
   editing: boolean;
   /** Se está guardando el OVR de esta celda. */
@@ -21,10 +25,12 @@ export function RankingNovaOvrCell({
   /** Se está guardando el OVR de alguna celda: no se abre otra. */
   locked: boolean;
   onStart: () => void;
-  /** Cierra sin guardar; el foco vuelve a la celda. */
-  onCancel: () => void;
+  /** Cierra sin guardar. `refocus`: el foco vuelve a la celda (Enter, Escape o el diálogo). */
+  onCancel: (refocus: boolean) => void;
   /** null = quitar el OVR manual. */
   onSubmit: (value: number | null) => void;
+  /** Avisa si el campo tiene un valor no válido (no se abre otra celda). */
+  onInvalidChange: (invalid: boolean) => void;
   buttonRef: (el: HTMLButtonElement | null) => void;
   /** Notas bajo el valor (temporada anterior, del open). */
   children?: React.ReactNode;
@@ -35,8 +41,10 @@ export function RankingNovaOvrCell({
   const inputRef = useRef<HTMLInputElement>(null);
   // Ya se decidió (guardar, cancelar o confirmar): el blur que venga después no cuenta.
   const done = useRef(false);
-  const valueId = useId();
   const errorId = useId();
+  const scopeId = useId();
+  const manualId = useId();
+  const lockId = useId();
 
   useEffect(() => {
     if (!editing) return;
@@ -44,6 +52,12 @@ export function RankingNovaOvrCell({
     el?.focus();
     el?.select();
   }, [editing]);
+
+  useEffect(() => {
+    if (editing) onInvalidChange(!!error);
+    // onInvalidChange cambia en cada render de la página; solo importa el valor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, error]);
 
   const start = () => {
     if (locked) return;
@@ -53,12 +67,13 @@ export function RankingNovaOvrCell({
     onStart();
   };
 
-  const cancel = () => {
+  const cancel = (refocus: boolean) => {
     done.current = true;
-    onCancel();
+    onCancel(refocus);
   };
 
-  const commit = async () => {
+  /** `byKey`: Enter (el foco se queda en la celda); si no, fue un blur. */
+  const commit = async (byKey: boolean) => {
     if (done.current || saving) return;
     const raw = draft.trim();
     const msg = ovrError(raw);
@@ -66,27 +81,28 @@ export function RankingNovaOvrCell({
     const value = raw === '' ? null : Number(raw);
     const current = entry.ovr != null ? Math.round(Number(entry.ovr)) : null;
     // Sin cambios: el mismo número, o vacío cuando no tiene OVR manual.
-    if (value === null ? !entry.ovr_is_manual : value === current) { cancel(); return; }
+    if (value === null ? !entry.ovr_is_manual : value === current) { cancel(byKey); return; }
     done.current = true;
     if (value === null) {
+      const estimate = entry.estimated_ovr ?? entry.bracket_ovr;
       const ok = await confirm({
         title: 'Quitar el OVR manual',
         message: (
           <p>
-            Se borra el OVR que pusiste a {name}. Vuelve al OVR estimado
-            {entry.estimated_ovr != null ? ` (${formatOvr(entry.estimated_ovr)})` : ''}. La categoría, el nombre
-            y la rama no cambian.
+            Se quita el OVR manual de {name} y vuelve al OVR estimado
+            {estimate != null ? ` (${formatOvr(estimate)})` : ''}. La categoría, el nombre y la rama no cambian.
           </p>
         ),
         confirmLabel: 'Quitar OVR',
         danger: true,
       });
-      if (!ok) { onCancel(); return; }
+      if (!ok) { onCancel(byKey); return; }
     }
     onSubmit(value);
   };
 
   if (editing) {
+    const describedBy = [error ? errorId : null, isAge ? scopeId : null].filter(Boolean).join(' ') || undefined;
     return (
       <div className="flex flex-col items-end">
         <div className="relative inline-block">
@@ -98,6 +114,7 @@ export function RankingNovaOvrCell({
           )}
           <input
             ref={inputRef}
+            data-ovr-input={rowKey}
             className="input !w-[3.25rem] !px-1.5 !py-1 text-right tabular-nums font-bold !text-[14px]"
             type="text"
             inputMode="numeric"
@@ -105,57 +122,67 @@ export function RankingNovaOvrCell({
             autoComplete="off"
             aria-label={`OVR de ${name}`}
             aria-invalid={!!error || undefined}
-            aria-describedby={error ? errorId : undefined}
+            aria-describedby={describedBy}
             aria-busy={saving || undefined}
             readOnly={saving}
             value={draft}
             placeholder={entry.estimated_ovr != null ? formatOvr(entry.estimated_ovr) : undefined}
             onChange={(ev) => { setDraft(ev.target.value); setError(null); }}
             onKeyDown={(ev) => {
-              if (ev.key === 'Enter') { ev.preventDefault(); void commit(); }
-              else if (ev.key === 'Escape') { ev.preventDefault(); if (!saving) cancel(); }
+              if (ev.key === 'Enter') { ev.preventDefault(); void commit(true); }
+              else if (ev.key === 'Escape') { ev.preventDefault(); if (!saving) cancel(true); }
             }}
-            onBlur={() => void commit()}
+            onBlur={() => void commit(false)}
           />
         </div>
         {saving && <span className="sr-only" role="status">Guardando el OVR…</span>}
         {error && (
           <span id={errorId} role="alert" className="block text-[10.5px] leading-tight text-amber-300 mt-1 text-right">
-            Entero de 1 a 99
+            Escribe de 1{'\u00a0'}a{'\u00a0'}99
+          </span>
+        )}
+        {isAge && (
+          <span id={scopeId} className="block text-[10.5px] leading-tight text-white/60 mt-1 text-right">
+            Cambia su OVR en todas las pestañas
           </span>
         )}
       </div>
     );
   }
 
+  const describedBy = [entry.ovr_is_manual ? manualId : null, locked ? lockId : null].filter(Boolean).join(' ') || undefined;
   return (
     <>
       <button
         ref={buttonRef}
         type="button"
-        className="rounded px-1 -mx-1 hover:bg-white/[.06] cursor-pointer whitespace-nowrap"
-        aria-label={`Cambiar OVR de ${name}`}
-        aria-describedby={valueId}
+        className={
+          'inline-flex items-center justify-end min-h-[32px] min-w-[40px] px-1.5 -mr-1.5 rounded-md ' +
+          'border border-white/10 hover:border-white/30 hover:bg-white/[.06] focus-visible:border-nova-cyan ' +
+          'whitespace-nowrap cursor-pointer aria-disabled:opacity-50 aria-disabled:cursor-not-allowed'
+        }
+        aria-label={`Cambiar OVR de ${name}, ahora ${formatOvr(entry.ovr)}`}
+        aria-describedby={describedBy}
         aria-disabled={locked || undefined}
+        title={locked ? 'Espera a que se guarde el otro OVR' : undefined}
         onClick={start}
       >
-        <span id={valueId}>
-          <span className={'font-bold tabular-nums text-[14px] ' + (entry.ovr_is_manual ? 'text-nova-cyan' : 'text-white')}>
-            {formatOvr(entry.ovr)}
-          </span>
-          {entry.ovr_is_manual && <ManualTag what="OVR" />}
+        <span className={'font-bold tabular-nums text-[14px] ' + (entry.ovr_is_manual ? 'text-nova-cyan' : 'text-white')}>
+          {formatOvr(entry.ovr)}
         </span>
+        {entry.ovr_is_manual && <ManualTag what="OVR" id={manualId} />}
+        {locked && <span id={lockId} className="sr-only">Espera a que se guarde el otro OVR</span>}
       </button>
       {children}
     </>
   );
 }
 
-export function ManualTag({ what }: { what: string }) {
+export function ManualTag({ what, id }: { what: string; id?: string }) {
   return (
     <span className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-nova-cyan/20 text-nova-cyan align-middle">
       <span aria-hidden>MANUAL</span>
-      <span className="sr-only">{what} puesto a mano</span>
+      <span id={id} className="sr-only">{what} puesto a mano</span>
     </span>
   );
 }
