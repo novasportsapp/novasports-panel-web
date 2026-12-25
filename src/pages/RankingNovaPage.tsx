@@ -549,9 +549,10 @@ export function RankingNovaPage() {
       <p className="text-[12px] text-white/60">
         OVR en blanco = estimado · MANUAL = puesto por ti en el ranking · APP = tiene cuenta, es el OVR de su tarjeta
         que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios) · ✓ = un admin
-        confirmó su cuenta en la app · – = sin verificar. Mismo OVR = mismo
-        puesto, y el siguiente salta (88 #1, 88 #1, 87 #3). «Mostrar borrados y duplicados» muestra también a los que borraste (con
+        confirmó su cuenta en la app · – = sin verificar. «Mostrar borrados y duplicados» muestra también a los que borraste (con
         «Restaurar») y las filas duplicadas de una misma cuenta, que no tienen puesto.
+        <br />
+        Con el mismo OVR comparten puesto y el siguiente salta: 1, 1, 3.
         <br />
         Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
         Si dice APP o APP FIJO, el cambio se aplica en su tarjeta de la app y se pide confirmación.
@@ -617,6 +618,10 @@ export function RankingNovaPage() {
                     <td className="td min-w-[100px] sm:min-w-[160px]">
                       {/* Un nombre largo se corta en varias líneas: la tabla no se desborda a 360 px. */}
                       <div className="font-medium [overflow-wrap:anywhere]">
+                        {/* En el celular no hay columna «#»: el puesto NOVA va antes del nombre. */}
+                        {!sm && e.position != null && (
+                          <><span className="mr-1.5 font-mono text-[12px] text-white/60">#{e.position}</span>{' '}</>
+                        )}
                         {name}
                         {e.hidden && <span className="ml-2 text-[11px] text-amber-300/90">borrado</span>}
                         {e.app_duplicate && <>{' '}<span className="ml-2 text-[11px] text-amber-300/90">duplicado</span></>}
@@ -627,7 +632,7 @@ export function RankingNovaPage() {
                           isAge && bracket ? NOVA_GENDER_LABEL[e.gender] : null,
                           // En pantallas angostas no hay columna «Grupo de edad»: el puesto va aquí.
                           isAge && !sm && e.best_position != null
-                            ? `puesto ${e.best_position}${e.bracket_season === 'previous' ? ' · temp. anterior' : ''}`
+                            ? `${e.best_position}.º en su circuito${e.bracket_season === 'previous' ? ' · temp. anterior' : ''}`
                             : null,
                           e.gender_is_manual ? 'rama puesta a mano' : null,
                           e.manual_active ? 'reactivado a mano' : null,
@@ -670,7 +675,7 @@ export function RankingNovaPage() {
                         <div>{e.age_bracket_label ?? '—'}</div>
                         {e.best_position != null && (
                           <div className="text-[11px] text-white/60">
-                            puesto {e.best_position}{e.bracket_season === 'previous' ? ' · temp. anterior' : ''}
+                            {e.best_position}.º en su circuito{e.bracket_season === 'previous' ? ' · temp. anterior' : ''}
                           </div>
                         )}
                       </td>
