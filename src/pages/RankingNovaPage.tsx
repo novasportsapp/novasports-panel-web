@@ -549,7 +549,8 @@ export function RankingNovaPage() {
       <p className="text-[12px] text-white/60">
         OVR en blanco = estimado · MANUAL = puesto por ti en el ranking · APP = tiene cuenta, es el OVR de su tarjeta
         que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios) · ✓ = un admin
-        confirmó su cuenta en la app · – = sin verificar. «Mostrar borrados y duplicados» muestra también a los que borraste (con
+        confirmó su cuenta en la app · – = sin verificar. Mismo OVR = mismo
+        puesto, y el siguiente salta (88 #1, 88 #1, 87 #3). «Mostrar borrados y duplicados» muestra también a los que borraste (con
         «Restaurar») y las filas duplicadas de una misma cuenta, que no tienen puesto.
         <br />
         Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
