@@ -9,7 +9,7 @@ import type {
   CoachesPendingCounts, ImportMode, ImportSummary,
   TournamentWin, TournamentWinFilter, CreateTournamentWinInput, UpdateTournamentWinInput,
   PillarSeedState, PillarSeedPatchBody,
-  NovaLeaderboardResult, AdminAchievement, AdminEvaluation,
+  AdminAchievement, AdminEvaluation,
   ContextOvrState,
   OvrContext,
   PartnerBenefit,
@@ -371,10 +371,7 @@ export const linksApi = {
     ),
 };
 
-// ---------- nova leaderboard ----------
-/** 'none' busca a los que no tienen el dato cargado. */
-export type NovaGenderFilter = 'male' | 'female' | 'other' | 'unknown' | 'none';
-
+// ---------- categorías de edad (filtro del Ranking NOVA) ----------
 export const NOVA_AGE_BRACKETS = [
   { id: 'JUNIOR_U12', label: 'Sub 12' },
   { id: 'JUNIOR_U14', label: 'Sub 14' },
@@ -387,26 +384,6 @@ export const NOVA_AGE_BRACKETS = [
   { id: 'SENIOR_55', label: '+55' },
   { id: 'SENIOR_60', label: '+60' },
 ] as const;
-
-export type NovaLeaderboardFilter = {
-  country?: string;
-  min_age?: number;
-  max_age?: number;
-  /** athletes.gender — enum gender_type, o 'none' */
-  gender?: NovaGenderFilter;
-  /** athletes.age_bracket, o 'none' para los que no tienen categoría */
-  age_bracket?: string;
-  tier_name?: string;
-  limit?: number;
-  offset?: number;
-};
-
-export const leaderboardApi = {
-  list: (filter: NovaLeaderboardFilter = {}) =>
-    apiRequest<NovaLeaderboardResult>('/admin/leaderboard', {
-      query: filter as any,
-    }),
-};
 
 // ---------- Avisos de cambio de OVR (Task 8) ----------
 export const ovrNoticesApi = {

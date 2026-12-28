@@ -29,7 +29,6 @@ export function AppLayout() {
           </Link>
 
           <nav className="flex flex-1 min-w-0 flex-wrap items-center gap-0.5 py-1.5 order-last basis-full -mx-3 md:order-none md:basis-auto md:mx-0 md:ml-2">
-            <TopNav to="/leaderboard">Leaderboard</TopNav>
             <TopNav to="/ranking-nova">Ranking NOVA</TopNav>
             <TopNav to="/rankings">Rankings</TopNav>
             <TopNav to="/users">Usuarios</TopNav>

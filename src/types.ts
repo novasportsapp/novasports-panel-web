@@ -28,41 +28,6 @@ export type AdminAchievement = {
   granted_by_admin: boolean;
 };
 
-export type NovaLeaderboardEntry = {
-  /**
-   * Su puesto en el Ranking NOVA de ese tablero (el mismo de la app; puede
-   * saltar números). null = no está en el Ranking NOVA: va al final.
-   */
-  rank: number | null;
-  in_ranking_nova?: boolean;
-  athlete_id: string;
-  user_id: string | null;
-  display_name: string;
-  photo_url: string | null;
-  nationality: string | null;
-  flag_url: string | null;
-  age: number | null;
-  birth_date: string | null;
-  ovr: number;
-  ovr_source: string | null;
-  admin_ovr_override: boolean;
-  tier_name: string | null;
-  /** athletes.gender — enum gender_type: male | female | other | unknown */
-  gender: string | null;
-  /** athletes.age_bracket — JUNIOR_U12…SENIOR_60. Null = no sale en ningún ranking. */
-  age_bracket: string | null;
-  age_bracket_label: string | null;
-};
-
-export type NovaLeaderboardResult = {
-  entries: NovaLeaderboardEntry[];
-  total: number;
-  limit: number;
-  offset: number;
-  /** 'ranking_nova' = orden y puestos del Ranking NOVA; 'ovr' = sin tablero o sin datos del Ranking NOVA. */
-  order_source?: 'ranking_nova' | 'ovr';
-};
-
 /** Avisos de cambio de OVR (Task 8): vista previa. */
 export type OvrChangePreview = {
   total: number;

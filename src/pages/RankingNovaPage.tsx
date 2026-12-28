@@ -31,6 +31,7 @@ import {
   orderLikeList, pairFor, pairsLabel, pairsToRetry, predictSkips, runMergeBatch, stayAndGo,
   type MergeBatchSummary, type MergeKeep, type MergePair, type MergePairResult,
 } from '@/lib/mergeBatch';
+import { TIE_RULE_TEXT } from '@/lib/rankingNovaTexts';
 
 const PAGE_SIZE = 50;
 const DUP_PAGE_SIZE = 20;
@@ -566,8 +567,7 @@ export function RankingNovaPage() {
         confirmó su cuenta en la app · – = sin verificar. «Mostrar borrados y duplicados» muestra también a los que borraste (con
         «Restaurar») y las filas duplicadas de una misma cuenta, que no tienen puesto.
         <br />
-        Cada jugador tiene su propio puesto. Con el mismo OVR va primero quien está mejor en su circuito; quien llega
-        a ese OVR por un ascenso va después; si siguen iguales, por nombre.
+        {TIE_RULE_TEXT}
         <br />
         Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
         Si dice APP o APP FIJO, el cambio se aplica en su tarjeta de la app y se pide confirmación.

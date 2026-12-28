@@ -77,14 +77,6 @@ export function previewErrorText(message: string, sentThisOpen: boolean): string
   return `${base} ${sentThisOpen ? 'No pudimos actualizar la lista.' : 'No se envió nada.'}`;
 }
 
-/** Error del leaderboard: el mensaje del servidor solo, o el de conexión, sin repetir la frase. */
-export function leaderboardErrorText(message: string, fromServer: boolean): string {
-  if (fromServer && message.trim()) return `${withPeriod(message)} Inténtalo de nuevo.`;
-  if (fromServer) return 'No pudimos cargar el leaderboard. Inténtalo de nuevo.';
-  const why = friendlyErrorMessage(message, false);
-  return `No pudimos cargar el leaderboard: ${why.charAt(0).toLowerCase()}${why.slice(1)} Inténtalo de nuevo.`;
-}
-
 /**
  * El envío falló (red, timeout o error del servidor). No se sabe cuántos
  * salieron hasta recargar la lista: salieron = antes − después (los que ya

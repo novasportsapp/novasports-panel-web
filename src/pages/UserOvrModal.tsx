@@ -124,8 +124,9 @@ export function UserOvrModal({
     onSuccess: () => {
       toast.success('OVR actualizado');
       qc.invalidateQueries({ queryKey: ['users'] });
-      qc.invalidateQueries({ queryKey: ['nova-leaderboard'] });
       qc.invalidateQueries({ queryKey: ['ovr-context', user?.id] });
+      // El OVR de la cuenta se ve en el Ranking NOVA (OVR de la app).
+      qc.invalidateQueries({ queryKey: ['ranking-nova'] });
       onClose();
     },
     onError: (e) => toast.error(e),

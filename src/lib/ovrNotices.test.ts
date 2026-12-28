@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {
-  excludedText, friendlyErrorMessage, leaderboardErrorText, noticeChangeLine, noticesSummary, previewErrorText, sendFailureText, sendResultText,
+  excludedText, friendlyErrorMessage, noticeChangeLine, noticesSummary, previewErrorText, sendFailureText, sendResultText,
 } from './ovrNotices';
 
 assert.equal(noticesSummary({ total: 0, counts: { up: 0, down: 0, category_only: 0 } }), 'No hay cambios de OVR para avisar.');
@@ -103,10 +103,5 @@ assert.equal(noticesSummary({ total: 0, counts: { up: 0, down: 0, category_only:
 // Pulido m1: «No se envió nada.» una sola vez, y nunca después de un envío.
 assert.equal(previewErrorText('No se pudo leer la tarjeta. No se envió nada.', false), 'No se pudo leer la tarjeta. No se envió nada.');
 assert.equal(previewErrorText('No se pudo leer la tarjeta. No se envió nada.', true), 'No se pudo leer la tarjeta. No pudimos actualizar la lista.');
-
-// Pulido m4: la frase de error del leaderboard no se repite.
-assert.equal(leaderboardErrorText('No se pudo cargar el ranking NovaSports', true), 'No se pudo cargar el ranking NovaSports. Inténtalo de nuevo.');
-assert.equal(leaderboardErrorText('Failed to fetch', false), 'No pudimos cargar el leaderboard: no pudimos conectar con el servidor. Inténtalo de nuevo.');
-assert.equal(leaderboardErrorText('', true), 'No pudimos cargar el leaderboard. Inténtalo de nuevo.');
 
 console.log('ovrNotices: OK');

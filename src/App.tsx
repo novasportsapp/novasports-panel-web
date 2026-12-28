@@ -11,12 +11,12 @@ import { CoachesPage } from '@/pages/CoachesPage';
 import TournamentWinsPage from '@/pages/TournamentWinsPage';
 import { StoragePage } from '@/pages/StoragePage';
 import { AdminsPage } from '@/pages/AdminsPage';
-import { LeaderboardPage } from '@/pages/LeaderboardPage';
 import { RankingNovaPage } from '@/pages/RankingNovaPage';
 import { BenefitsPage } from '@/pages/BenefitsPage';
 import { AppLayout } from '@/layout/AppLayout';
 import { ConfirmProvider } from '@/ui/Confirm';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
+import { LEGACY_REDIRECTS } from '@/lib/legacyRoutes';
 
 function Guard({ children }: { children: React.ReactNode }) {
   const { status } = useAuth();
@@ -66,14 +66,9 @@ export default function App() {
               <Route path="/reports/:id" element={<ReportDetailPage />} />
               <Route path="/storage" element={<StoragePage />} />
               <Route path="/benefits" element={<BenefitsPage />} />
-              <Route
-                path="/leaderboard"
-                element={
-                  <ErrorBoundary label="el Leaderboard">
-                    <LeaderboardPage />
-                  </ErrorBoundary>
-                }
-              />
+              {LEGACY_REDIRECTS.map((r) => (
+                <Route key={r.from} path={r.from} element={<Navigate to={r.to} replace />} />
+              ))}
               <Route
                 path="/ranking-nova"
                 element={
