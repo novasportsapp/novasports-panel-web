@@ -496,3 +496,15 @@ input[type="radio"] {
     --text-3: rgba(255,255,255,0.6);
   }
 }
+
+/* Barra de avance sin porcentaje (lote de una sola tanda): va y vuelve. */
+@keyframes progress-indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+.progress-indeterminate {
+  animation: progress-indeterminate 1.1s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-indeterminate { animation: none; width: 100%; opacity: 0.5; }
+}

@@ -36,7 +36,8 @@ function toAccountTarget(u: UserRow): AccountTarget {
 }
 
 export function UsersPage() {
-  const [q, setQ] = useState('');
+  // ?q= abre la lista ya filtrada (enlaces «Ver usuario» y «Ir a Usuarios»).
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '');
   const [role, setRole] = useState('');
   const [status, setStatus] = useState<'' | AccountStatus>('');
   const [offset, setOffset] = useState(0);

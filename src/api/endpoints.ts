@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { MergeAppOvr, MergeBatchResponse, MergePair } from '@/lib/mergeBatch';
 import type {
   OvrChangePreview, OvrChangeSendResult,
   Admin, Entry, LinkedEntry, Meta, RankingSummary, RankingEntryFormat, Session, RankingType,
@@ -478,8 +479,13 @@ export const rankingNovaApi = {
       `/admin/ranking-nova/players/${id}/promotions/${promotionId}`, { method: 'DELETE' },
     ),
   merge: (sourceId: string, targetId: string) =>
-    apiRequest<{ player_id: string; merged_from: string }>('/admin/ranking-nova/merge', {
+    apiRequest<{ player_id: string; merged_from: string; app_ovr?: MergeAppOvr | null }>('/admin/ranking-nova/merge', {
       method: 'POST', body: { source_id: sourceId, target_id: targetId },
+    }),
+  /** Juntar varios pares (1 a MERGE_BATCH_MAX = 10 por solicitud), en orden; cada par se junta por separado y vuelve con su estado. */
+  mergeBatch: (pairs: MergePair[]) =>
+    apiRequest<MergeBatchResponse>('/admin/ranking-nova/merge-batch', {
+      method: 'POST', body: { pairs },
     }),
   markNotSame: (a: string, b: string) =>
     apiRequest<{ player_a: string; player_b: string }>('/admin/ranking-nova/not-same', {

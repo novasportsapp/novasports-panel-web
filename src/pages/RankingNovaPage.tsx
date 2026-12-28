@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   rankingNovaApi,
   RANKING_NOVA_AGE_BRACKETS,
@@ -23,6 +24,11 @@ import { RankingNovaConfigSection, signed, useRankingNovaRules } from './Ranking
 import { OvrChangeNoticesButton } from './OvrChangeNoticesButton';
 import { ManualTag, RankingNovaOvrCell, ovrContextLabel, ovrContextOf, ovrFromApp, ovrIsFixed } from './RankingNovaOvrCell';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
+import {
+  MERGE_CHUNK_SIZE, appRaiseFailedText, batchSummaryText, candidateKey, defaultKeep, finalOvr, groupSkips, isWarned,
+  orderLikeList, pairFor, pairsLabel, pairsToRetry, predictSkips, runMergeBatch, stayAndGo,
+  type MergeBatchSummary, type MergeKeep, type MergePair, type MergePairResult,
+} from '@/lib/mergeBatch';
 
 const PAGE_SIZE = 50;
 const DUP_PAGE_SIZE = 20;
@@ -811,10 +817,15 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
   const [gender, setGender] = useState<'' | RankingNovaGender>('');
   const [offset, setOffset] = useState(0);
   const [merging, setMerging] = useState<RankingNovaCandidate | null>(null);
+  // Varios pares a la vez: la selección vale solo para la página y la rama que se ven.
+  const [selected, setSelected] = useState<Map<string, RankingNovaCandidate>>(() => new Map());
+  const [batch, setBatch] = useState<RankingNovaCandidate[] | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
   const sending = useRef(false);
+
+  useEffect(() => { setSelected(new Map()); }, [gender, offset]);
 
   const query = useQuery({
     queryKey: ['ranking-nova-duplicates', gender, offset],
@@ -854,6 +865,35 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
 
   useStepBackWhenEmpty(list.length, offset, DUP_PAGE_SIZE, query.isSuccess && !query.isFetching, setOffset);
 
+  // Si un par seleccionado deja de estar en la lista (se juntó o se marcó como distinto), sale de la selección.
+  const settled = query.isSuccess && !query.isFetching && !stale;
+  useEffect(() => {
+    if (!settled) return;
+    setSelected((prev) => {
+      if (!prev.size) return prev;
+      const keys = new Set(list.map(candidateKey));
+      const next = new Map([...prev].filter(([k]) => keys.has(k)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [settled, list]);
+
+  const toggle = (c: RankingNovaCandidate, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (on) next.set(candidateKey(c), c); else next.delete(candidateKey(c));
+      return next;
+    });
+  const pageKeys = list.map(candidateKey);
+  const pageSelected = pageKeys.filter((k) => selected.has(k)).length;
+  const allPage = list.length > 0 && pageSelected === list.length;
+  const togglePage = (on: boolean) => setSelected(on ? new Map(list.map((c) => [candidateKey(c), c])) : new Map());
+  const n = selected.size;
+  // La selección vale solo para la página y la rama que se ven: al cambiarlas se avisa que se quitó.
+  const leavePage = (go: () => void) => {
+    if (selected.size) toast.push('info', 'Se quitó la selección: solo vale para la página que ves.');
+    go();
+  };
+
   return (
     <section id="posibles-repetidos" className="space-y-3 scroll-mt-20">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -872,7 +912,7 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
             id="nova-dup-gender"
             className="input"
             value={gender}
-            onChange={(e) => { setGender(e.target.value as '' | RankingNovaGender); setOffset(0); }}
+            onChange={(e) => { const v = e.target.value as '' | RankingNovaGender; leavePage(() => { setGender(v); setOffset(0); }); }}
           >
             <option value="">Ambas</option>
             <option value="male">Hombres</option>
@@ -881,7 +921,10 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
         </div>
       </div>
 
-      <div className={'space-y-2 transition-opacity ' + (stale ? 'opacity-50' : '')} aria-busy={query.isFetching}>
+      <div
+        className={'space-y-2 transition-opacity ' + (stale ? 'opacity-50' : '') + (n > 0 ? ' pb-20 sm:pb-4' : '')}
+        aria-busy={query.isFetching}
+      >
         {query.isPending && <div className="card p-4 text-sm text-white/60">Cargando…</div>}
         {query.isError && !query.data && (
           <div className="card"><LoadError what="los posibles repetidos" onRetry={() => void query.refetch()} /></div>
@@ -889,13 +932,41 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
         {query.isSuccess && !stale && list.length === 0 && offset === 0 && (
           <div className="card"><EmptyState compact title="No hay posibles repetidos" hint="Todo en orden por ahora." /></div>
         )}
+        {list.length > 0 && (
+          <label className="inline-flex items-center gap-2 min-h-[44px] pl-3 pr-2 text-[13px] text-white/70 select-none cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allPage}
+              ref={(el) => { if (el) el.indeterminate = pageSelected > 0 && !allPage; }}
+              onChange={(e) => togglePage(e.target.checked)}
+              disabled={stale}
+            />
+            Seleccionar esta página
+          </label>
+        )}
         {list.map((c) => {
           const pending = notSame.isPending && notSame.variables?.a.id === c.a.id && notSame.variables?.b.id === c.b.id;
+          const key = candidateKey(c);
+          const isOn = selected.has(key);
           return (
-            <div key={`${c.a.id}-${c.b.id}`} className="card p-3 flex flex-col lg:flex-row lg:items-center gap-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 min-w-0">
-                <CandidateCell side={c.a} onOpen={onOpenPlayer} />
-                <CandidateCell side={c.b} onOpen={onOpenPlayer} />
+            <div
+              key={`${c.a.id}-${c.b.id}`}
+              className={'card p-3 flex flex-col lg:flex-row lg:items-center gap-3 ' + (isOn ? '!border-nova-cyan/50 !bg-white/[.03]' : '')}
+            >
+              <div className="flex items-start gap-1 flex-1 min-w-0">
+                <label className="-ml-3 -my-1 flex h-11 w-11 shrink-0 items-center justify-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isOn}
+                    onChange={(e) => toggle(c, e.target.checked)}
+                    disabled={stale}
+                    aria-label={`Seleccionar el par ${c.a.name || 'Jugador'} y ${c.b.name || 'Jugador'}`}
+                  />
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 min-w-0">
+                  <CandidateCell side={c.a} onOpen={onOpenPlayer} />
+                  <CandidateCell side={c.b} onOpen={onOpenPlayer} />
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 lg:justify-end shrink-0">
                 <span className="text-[12px] text-white/60 tabular-nums">
@@ -928,16 +999,55 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
 
       {(hasNext || offset > 0) && (
         <div className="flex justify-end gap-2">
-          <button className="btn !py-1.5" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - DUP_PAGE_SIZE))}>
+          <button className="btn !py-1.5" disabled={offset === 0} onClick={() => leavePage(() => setOffset(Math.max(0, offset - DUP_PAGE_SIZE)))}>
             ← Anterior
           </button>
-          <button className="btn !py-1.5" disabled={!hasNext} onClick={() => setOffset(offset + DUP_PAGE_SIZE)}>
+          <button className="btn !py-1.5" disabled={!hasNext} onClick={() => leavePage(() => setOffset(offset + DUP_PAGE_SIZE))}>
             Siguiente →
           </button>
         </div>
       )}
 
+      {/* Siempre montada, para que el lector de pantalla anuncie el conteo desde el primer par. */}
+      <div className="sr-only" aria-live="polite">
+        {n ? `${n === 1 ? '1 par seleccionado' : `${n} pares seleccionados`}, solo de esta página` : ''}
+      </div>
+      {n > 0 && (
+        <div
+          role="region"
+          aria-label="Pares seleccionados"
+          className="sticky bottom-3 z-20 card card-raised px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span className="text-[13px] text-white/80 tabular-nums">
+            {n === 1 ? '1 par seleccionado' : `${n} pares seleccionados`}
+            <span className="text-white/60"> · solo de esta página</span>
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn min-h-[44px]" onClick={() => setSelected(new Map())}>
+              Quitar selección
+            </button>
+            <button
+              type="button"
+              className="btn-primary min-h-[44px]"
+              onClick={() => setBatch(orderLikeList([...selected.values()], list, candidateKey))}
+            >
+              Juntar {pairsLabel(n)}
+            </button>
+          </div>
+        </div>
+      )}
+
       <MergeModal candidate={merging} onClose={() => setMerging(null)} />
+      <BatchMergeModal
+        candidates={batch}
+        onClose={() => setBatch(null)}
+        onOpenPlayer={onOpenPlayer}
+        onFinished={(summary, sent) => {
+          // Quedan seleccionados solo los pares para reintentar (con error, sin confirmar o sin mandar).
+          const retry = new Set(pairsToRetry(summary).map((p) => `${p.source_id}|${p.target_id}`));
+          setSelected(new Map(sent.filter(({ pair }) => retry.has(`${pair.source_id}|${pair.target_id}`)).map(({ c }) => [candidateKey(c), c])));
+        }}
+      />
     </section>
   );
 }
@@ -973,26 +1083,91 @@ function CandidateCell({ side, onOpen }: { side: RankingNovaCandidate['a']; onOp
   );
 }
 
+function sideSummary(s: RankingNovaCandidate['a']): string {
+  return `OVR ${formatOvr(s.ovr)}${s.category_label ? ` · ${s.category_label}` : ''} · ${s.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ') || 'sin circuitos'}`;
+}
+
+const playerName = (s: { name: string | null }) => s.name || 'Jugador';
+
+/** «1», «1 y 2», «1, 2 y 3». */
+const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
+
+/** Regla del OVR al juntar (165 + cuenta de la app). */
+function OvrRuleText() {
+  return (
+    <p className="text-sm text-white/80">
+      Queda el OVR más alto de los dos. Si alguno tenía el OVR fijado a mano, el que queda lo tendrá fijado
+      a mano con ese valor (el más alto). Si el que queda tiene cuenta en la app, el OVR de su cuenta sube a
+      ese número, y separar las filas después no lo baja.
+    </p>
+  );
+}
+
+/** «Queda con OVR 62 (sube de 58)». */
+function FinalOvrLine({ c, keep, className = '' }: { c: RankingNovaCandidate; keep: MergeKeep; className?: string }) {
+  const f = finalOvr(c, keep);
+  if (f.ovr == null) return <div className={'text-[12px] text-white/60 ' + className}>Queda sin OVR</div>;
+  return (
+    <div className={'text-[12px] text-white/80 ' + className}>
+      Queda con OVR <strong className="text-white text-[13px] tabular-nums">{formatOvr(f.ovr)}</strong>
+      {f.raised && (
+        <span className="text-white/60"> ({f.from == null ? 'antes sin OVR' : `sube de ${formatOvr(f.from)}`})</span>
+      )}
+    </div>
+  );
+}
+
+function UndoDetails() {
+  return (
+    <details className="group text-[12px] text-white/60">
+      <summary className="cursor-pointer select-none min-h-[44px] flex items-center gap-1.5 text-white/70 list-none [&::-webkit-details-marker]:hidden">
+        <span aria-hidden className="inline-block transition-transform group-open:rotate-90">▸</span>
+        Cómo deshacer
+      </summary>
+      <p className="pb-1">
+        Abre Editar en el jugador que quedó y separa las filas del otro: vuelve a ser un jugador aparte, también en
+        las próximas temporadas. No vuelven solos los ajustes a mano del que se unió (OVR, categoría, nombre y
+        rama), ni el OVR del que quedó: si subió, también el de su cuenta en la app, se queda así hasta que lo
+        cambies a mano. Anótalos antes de juntar.
+      </p>
+    </details>
+  );
+}
+
 function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | null; onClose: () => void }) {
-  const [keep, setKeep] = useState<'a' | 'b'>('a');
+  const [keep, setKeep] = useState<MergeKeep>('a');
+  // Se juntaron pero no se pudo subir la cuenta: el aviso queda en el modal con el paso siguiente.
+  const [appFail, setAppFail] = useState<{ text: string; reason: string; name: string } | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
   const sending = useRef(false);
   const submitRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  // Por defecto queda el de nombre más completo (empate: OVR más alto; empate: el primero).
+  const initialKeep = candidate ? defaultKeep(candidate) : 'a';
 
-  useEffect(() => { if (candidate) { setKeep('a'); sending.current = false; } }, [candidate]);
+  useEffect(() => { if (candidate) { setKeep(defaultKeep(candidate)); setAppFail(null); sending.current = false; } }, [candidate]);
+  useEffect(() => { if (appFail) closeRef.current?.focus(); }, [appFail]);
 
   const merge = useMutation({
     mutationFn: () => {
-      const target = keep === 'a' ? candidate!.a : candidate!.b;
-      const source = keep === 'a' ? candidate!.b : candidate!.a;
-      return rankingNovaApi.merge(source.id, target.id);
+      const { source_id, target_id } = pairFor(candidate!, keep);
+      return rankingNovaApi.merge(source_id, target_id);
     },
-    onSuccess: () => {
-      toast.success('Jugadores juntados');
+    onSuccess: (data) => {
+      const app = data?.app_ovr;
       qc.invalidateQueries({ queryKey: ['ranking-nova'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player'] });
+      if (app?.status === 'failed' && candidate) {
+        const { stays } = stayAndGo(candidate, keep);
+        const name = playerName(stays);
+        setAppFail({ text: appRaiseFailedText(name, stays.ovr, finalOvr(candidate, keep).ovr), reason: app.message, name });
+        return;
+      }
+      toast.success(app?.status === 'raised'
+        ? `Jugadores juntados. Su cuenta en la app subió a OVR ${formatOvr(app.after)}.`
+        : 'Jugadores juntados');
       onClose();
     },
     onError: (e) => toast.error(e),
@@ -1001,12 +1176,25 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
   });
 
   const sides = candidate ? ([['a', candidate.a], ['b', candidate.b]] as const) : [];
-  const stays = candidate ? (keep === 'a' ? candidate.a : candidate.b) : null;
-  const goes = candidate ? (keep === 'a' ? candidate.b : candidate.a) : null;
 
   return (
     <Modal open={!!candidate} onClose={onClose} title="Juntar jugadores" closeDisabled={merge.isPending}>
-      {candidate && (
+      {candidate && appFail && (
+        <div className="space-y-4">
+          <p className="text-sm text-white/80" role="status">Se juntaron los jugadores.</p>
+          <div className="text-[13px] text-amber-200 bg-amber-400/[.07] border border-amber-400/30 rounded-lg px-3 py-2" role="alert">
+            {appFail.text}
+            <div className="text-[11.5px] text-white/60 mt-1">Motivo: {appFail.reason}</div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button ref={closeRef} type="button" className="btn min-h-[44px]" onClick={onClose}>Cerrar</button>
+            <Link to={`/users?q=${encodeURIComponent(appFail.name)}`} className="btn-primary min-h-[44px]" onClick={onClose}>
+              Ir a Usuarios
+            </Link>
+          </div>
+        </div>
+      )}
+      {candidate && !appFail && (
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -1018,19 +1206,20 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
           }}
         >
           <p className="text-sm text-white/70">
-            Las filas de los dos quedan en un solo jugador. Elige cuál se queda: su nombre y lo que
-            pusiste a mano mandan; del otro solo se toma lo que le falte. El que queda sigue borrado o visible como estaba.
+            Las filas de los dos pasan a un solo jugador. Elige cuál se queda: su nombre y sus ajustes a mano
+            mandan, salvo el OVR; del otro solo se toma lo que le falte. El que queda sigue borrado o visible como estaba.
           </p>
+          <OvrRuleText />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="¿Cuál se queda?">
             {sides.map(([k, s]) => (
               <button
                 key={k}
                 type="button"
-                data-autofocus={k === 'a' ? true : undefined}
+                data-autofocus={k === initialKeep ? true : undefined}
                 onClick={() => setKeep(k)}
                 aria-pressed={keep === k}
                 className={
-                  'rounded-md border px-3 py-2 text-left ' +
+                  'rounded-md border px-3 py-2 text-left min-h-[44px] ' +
                   (keep === k
                     ? 'border-white/40 bg-white/10 text-white'
                     : 'border-line bg-night-800 text-white/70 hover:bg-night-700')
@@ -1038,28 +1227,352 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
               >
                 <div className="text-sm font-medium">{s.name || '—'}</div>
                 <div className="text-[11px] text-white/60 mt-0.5">
-                  OVR {formatOvr(s.ovr)}{s.category_label ? ` · ${s.category_label}` : ''} · {s.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ') || 'sin circuitos'}
+                  {sideSummary(s)}{s.has_manual && <ManualTag what="Algún dato" />}
                 </div>
                 {s.ranking_names.length > 0 && (
                   <div className="text-[11px] text-white/60">En los rankings: {s.ranking_names.join(' · ')}</div>
                 )}
-                {keep === k && <div className="text-[11px] text-nova-cyan mt-1">Se queda</div>}
+                {keep === k && (
+                  <div className="mt-1.5">
+                    <div className="text-[11px] text-nova-cyan">Se queda</div>
+                    <FinalOvrLine c={candidate} keep={k} />
+                  </div>
+                )}
               </button>
             ))}
           </div>
-          <p className="text-[12px] text-white/60">
-            Se mantiene al recalcular y en las próximas temporadas. Para deshacerlo, abre Editar en
-            {' '}{stays?.name} y separa las filas de {goes?.name}: vuelve a ser un jugador aparte, también
-            en las próximas temporadas. Los ajustes a mano de {goes?.name} no vuelven solos (OVR, categoría,
-            nombre y rama). Anótalos antes de juntar.
-          </p>
+          <UndoDetails />
           <div className="flex justify-end gap-2">
-            <button type="button" className="btn" onClick={onClose} disabled={merge.isPending}>Cancelar</button>
-            <button ref={submitRef} className="btn-primary" aria-disabled={merge.isPending}>
+            <button type="button" className="btn min-h-[44px]" onClick={onClose} disabled={merge.isPending}>Cancelar</button>
+            <button ref={submitRef} className="btn-primary min-h-[44px]" aria-disabled={merge.isPending}>
               {merge.isPending ? 'Juntando…' : 'Juntar'}
             </button>
           </div>
         </form>
+      )}
+    </Modal>
+  );
+}
+
+type SentPair = { c: RankingNovaCandidate; pair: MergePair };
+
+/** Etiqueta del resultado de un par en el resumen. */
+function resultLabel(r: MergePairResult): { icon: string; text: string; cls: string } {
+  if (r.status === 'merged') return isWarned(r)
+    ? { icon: '⚠', text: 'Juntado con aviso', cls: 'text-amber-300' }
+    : { icon: '✓', text: 'Juntado', cls: 'text-emerald-300' };
+  if (r.outcome === 'unconfirmed') return { icon: '?', text: 'Sin confirmar', cls: 'text-rose-300' };
+  if (r.outcome === 'not_sent') return { icon: '–', text: 'No se envió', cls: 'text-white/60' };
+  if (r.status === 'skipped') return { icon: '–', text: 'Saltado', cls: 'text-amber-300/90' };
+  return { icon: '✕', text: 'Con error', cls: 'text-rose-300' };
+}
+
+/**
+ * Juntar varios pares de una vez. Se mandan en tandas de MERGE_CHUNK_SIZE (juntar cada
+ * par recalcula el Ranking NOVA): así se ve el avance real y ninguna solicitud dura demasiado.
+ * Mientras junta no se puede cerrar ni volver a enviar.
+ */
+function BatchMergeModal({
+  candidates, onClose, onFinished, onOpenPlayer,
+}: {
+  candidates: RankingNovaCandidate[] | null;
+  onClose: () => void;
+  onFinished: (summary: MergeBatchSummary, sent: SentPair[]) => void;
+  onOpenPlayer: (t: RankingNovaTarget) => void;
+}) {
+  const [keeps, setKeeps] = useState<Record<string, MergeKeep>>({});
+  const [phase, setPhase] = useState<'confirm' | 'running' | 'done'>('confirm');
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [summary, setSummary] = useState<MergeBatchSummary | null>(null);
+  const [sent, setSent] = useState<SentPair[]>([]);
+  const [announce, setAnnounce] = useState('');
+  const qc = useQueryClient();
+  const sending = useRef(false);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!candidates) return;
+    setKeeps(Object.fromEntries(candidates.map((c) => [candidateKey(c), defaultKeep(c)])));
+    setPhase('confirm');
+    setProgress({ done: 0, total: candidates.length });
+    setSummary(null);
+    setSent([]);
+    setAnnounce('');
+    sending.current = false;
+  }, [candidates]);
+
+  // Mientras junta, avisar antes de cerrar o recargar la pestaña.
+  useEffect(() => {
+    if (phase !== 'running') return;
+    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase === 'running') progressRef.current?.focus();
+    if (phase === 'done') doneRef.current?.focus();
+  }, [phase]);
+
+  const list = candidates ?? [];
+  const keepOf = (c: RankingNovaCandidate) => keeps[candidateKey(c)] ?? defaultKeep(c);
+  const pairs = list.map((c) => pairFor(c, keepOf(c)));
+  const skips = predictSkips(pairs);
+  const names = new Map<string, string>();
+  for (const c of list) { names.set(c.a.id, playerName(c.a)); names.set(c.b.id, playerName(c.b)); }
+  const nameOf = (id: string) => names.get(id) ?? 'Jugador';
+
+  /** Aviso de un par que se va a saltar por el par `j`. */
+  const skipInfo = (i: number) => {
+    const j = skips[i];
+    if (j == null) return null;
+    const gone = pairs[j].source_id;
+    const keeper = pairs[j].target_id;
+    const other = pairs[i].source_id === gone ? pairs[i].target_id : pairs[i].source_id;
+    const count = pairs.filter((p) => p.source_id === gone || p.target_id === gone).length;
+    return { j, gone, keeper, other, count };
+  };
+  const skipWarnings = groupSkips(pairs);
+
+  const run = async () => {
+    if (sending.current || phase !== 'confirm' || !pairs.length) return;
+    sending.current = true;
+    const snapshot = list.map((c, i) => ({ c, pair: pairs[i] }));
+    setSent(snapshot);
+    setAnnounce('');
+    setPhase('running');
+    try {
+      const result = await runMergeBatch(
+        pairs,
+        (chunk) => rankingNovaApi.mergeBatch(chunk),
+        (done, total) => setProgress({ done, total }),
+      );
+      setSummary(result);
+      onFinished(result, snapshot);
+    } finally {
+      qc.invalidateQueries({ queryKey: ['ranking-nova'] });
+      qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
+      qc.invalidateQueries({ queryKey: ['ranking-nova-player'] });
+      setPhase('done');
+    }
+  };
+
+  const n = list.length;
+  const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  const oneChunk = progress.total <= MERGE_CHUNK_SIZE;
+  const notFinished = !summary || !!summary.batchError || (summary.failed > 0 && summary.merged === 0);
+  const title = phase === 'done' ? (notFinished ? 'El lote no terminó' : 'Resultado del lote') : `Juntar ${pairsLabel(n)}`;
+
+  const backToList = () => {
+    onClose();
+    requestAnimationFrame(() => document.getElementById('posibles-repetidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+
+  /** Nombre con su circuito cuando los dos del par se llaman igual. */
+  const circuitsOf = (s: RankingNovaCandidate['a']) => s.circuits.map((x) => CIRCUIT_SHORT[x] ?? x).join(', ') || 'sin circuitos';
+  const sideLabel = (s: RankingNovaCandidate['a'], twin: boolean) => (twin ? `${playerName(s)} (${circuitsOf(s)})` : playerName(s));
+  /** «Luis Andrade (FEPAD, OVR 70)» o «Juan Pérez (OVR 62)». */
+  const sideWithOvr = (s: RankingNovaCandidate['a'], twin: boolean) =>
+    `${playerName(s)} (${twin ? `${circuitsOf(s)}, ` : ''}OVR ${formatOvr(s.ovr)})`;
+
+  return (
+    <Modal
+      open={!!candidates}
+      onClose={onClose}
+      title={title}
+      width="max-w-2xl"
+      closeDisabled={phase === 'running'}
+    >
+      <div className="sr-only" aria-live="polite">{announce}</div>
+
+      {candidates && phase === 'confirm' && (
+        <form onSubmit={(e) => { e.preventDefault(); void run(); }}>
+          <div className="space-y-4">
+            <p className="text-sm text-white/70">
+              Cada par se junta por separado: las filas de los dos pasan al jugador que queda. Por defecto queda el
+              de nombre más completo; cámbialo si hace falta. Del que se une solo se toma lo que le falte al que queda.
+            </p>
+            <OvrRuleText />
+            <ol className="space-y-2" aria-label="Pares a juntar">
+              {list.map((c, i) => {
+                const key = candidateKey(c);
+                const keep = keepOf(c);
+                const { stays, goes } = stayAndGo(c, keep);
+                const skip = skipInfo(i);
+                return (
+                  <li
+                    key={key}
+                    className={'rounded-md border border-line bg-night-800 px-3 py-2 flex items-start gap-2 ' + (skip ? 'opacity-70' : '')}
+                  >
+                    <div className="flex-1 min-w-0 text-[13px]">
+                      <div className="text-[11px] text-white/60 uppercase tracking-wide">Par {i + 1}</div>
+                      <div className="break-words">
+                        <span className="text-white/60">Queda:</span> <span className="font-medium">{playerName(stays)}</span>
+                        {stays.has_manual && <ManualTag what="Algún dato" />}
+                        <span className="text-[11.5px] text-white/60"> · OVR {formatOvr(stays.ovr)}</span>
+                      </div>
+                      <div className="break-words text-white/75">
+                        <span className="text-white/60">Se une:</span> {playerName(goes)}
+                        {goes.has_manual && <ManualTag what="Algún dato" />}
+                        <span className="text-[11.5px] text-white/60"> · OVR {formatOvr(goes.ovr)}</span>
+                      </div>
+                      {skip ? (
+                        <div className="text-[12px] text-amber-300/90 mt-0.5">
+                          Se va a saltar: {nameOf(skip.gone)} ya se une a {nameOf(skip.keeper)} en el par {skip.j + 1}.
+                        </div>
+                      ) : (
+                        <FinalOvrLine c={c} keep={keep} className="mt-0.5" />
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-ghost min-h-[44px] min-w-[44px] shrink-0 !px-2"
+                      onClick={() => {
+                        const next: MergeKeep = keep === 'a' ? 'b' : 'a';
+                        setKeeps((prev) => ({ ...prev, [key]: next }));
+                        const s = next === 'a' ? c.a : c.b;
+                        setAnnounce(`Par ${i + 1}: ahora queda ${playerName(s)} (OVR ${formatOvr(s.ovr)})`);
+                      }}
+                      aria-label={`Par ${i + 1}: cambiar cuál queda. Ahora queda ${playerName(stays)} y se une ${playerName(goes)}`}
+                    >
+                      <span aria-hidden>⇄</span> Cambiar
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            <UndoDetails />
+          </div>
+
+          {/* Fijo abajo del modal: con muchos pares, los avisos y los botones siempre se ven. */}
+          <div className="sticky bottom-0 -mx-5 px-5 pt-3 pb-1 mt-3 border-t border-line space-y-2" style={{ background: 'var(--surface-1)' }}>
+            {skipWarnings.map((w) => (
+              <p key={w.j} className="text-[12.5px] text-amber-300/90 bg-amber-400/[.07] border border-amber-400/20 rounded-lg px-3 py-2">
+                {nameOf(w.gone)} está en {w.count} pares. Solo se junta el par {w.j + 1}
+                {' '}({w.skipped.length === 1 ? `el par ${w.skipped[0] + 1} se salta` : `se saltan los pares ${listJoin(w.skipped.map((i) => String(i + 1)))}`}).
+                {' '}Si son la misma persona, junta este lote y luego junta {nameOf(w.keeper)} con
+                {' '}{listJoin(w.others.map(nameOf))} cuando {w.others.length === 1 ? 'vuelva' : 'vuelvan'} a salir en la lista.
+              </p>
+            ))}
+            <p className="text-[12px] text-white/60">Juntar cada par recalcula el Ranking NOVA, así que puede tardar un poco.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn min-h-[44px]" onClick={onClose}>Cancelar</button>
+              <button className="btn-primary min-h-[44px]">Juntar {pairsLabel(n)}</button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {candidates && phase === 'running' && (
+        <div ref={progressRef} tabIndex={-1} className="space-y-3 outline-none" role="status" aria-live="polite">
+          <p className="text-sm text-white/80 tabular-nums">
+            {oneChunk ? `Juntando ${pairsLabel(progress.total)}…` : `Juntando… ${progress.done} de ${pairsLabel(progress.total)}`}
+          </p>
+          {oneChunk ? (
+            <div role="progressbar" aria-label="Avance del lote" className="h-2 rounded-full bg-white/10 overflow-hidden">
+              <div className="progress-indeterminate h-full w-2/5 rounded-full bg-nova-cyan" />
+            </div>
+          ) : (
+            <div
+              role="progressbar"
+              aria-label="Avance del lote"
+              aria-valuemin={0}
+              aria-valuemax={progress.total}
+              aria-valuenow={progress.done}
+              className="h-2 rounded-full bg-white/10 overflow-hidden"
+            >
+              <div className="h-full bg-nova-cyan transition-[width] duration-300" style={{ width: `${pct}%` }} />
+            </div>
+          )}
+          <p className="text-[12px] text-white/60">
+            Juntar cada par recalcula el Ranking NOVA. No cierres esta pestaña hasta que termine.
+          </p>
+        </div>
+      )}
+
+      {candidates && phase === 'done' && (
+        <div className="space-y-4">
+          {summary?.batchError && (
+            <div className="text-[13px] text-rose-200 bg-rose-500/10 border border-rose-400/30 rounded-lg px-3 py-2" role="alert">
+              Falló el envío ({summary.batchError}). No sabemos si los pares «Sin confirmar» se juntaron. Revisa la
+              lista y vuelve a intentar: esos pares y los que no se enviaron siguen seleccionados.
+            </div>
+          )}
+          {summary ? (
+            <>
+              <p className="text-sm font-medium" role="status">{batchSummaryText(summary)}</p>
+              <ol className="space-y-2" aria-label="Resultado por par">
+                {summary.results.map((r, i) => {
+                  const sp = sent[i];
+                  const lab = resultLabel(r);
+                  if (!sp) return null;
+                  const keep: MergeKeep = sp.c.a.id === r.target_id ? 'a' : 'b';
+                  const { stays, goes } = stayAndGo(sp.c, keep);
+                  const twin = playerName(stays) === playerName(goes);
+                  const f = finalOvr(sp.c, keep);
+                  const finalId = r.player_id ?? r.target_id;
+                  return (
+                    <li key={`${r.source_id}|${r.target_id}`} className="text-[12.5px] border-b border-line/60 pb-2 last:border-0">
+                      <div>
+                        <span className="text-white/60">Par {i + 1}</span>{' '}
+                        <span className={lab.cls + ' font-medium'}><span aria-hidden>{lab.icon}</span> {lab.text}</span>
+                        {r.status === 'merged' ? (
+                          <span>
+                            {' · '}Queda <strong>{sideLabel(stays, twin)}</strong>
+                            {f.ovr != null && <> con OVR {formatOvr(f.ovr)}</>} · se unió {sideWithOvr(goes, twin)}
+                            {r.app_ovr?.status === 'raised' && <> · su cuenta en la app subió a OVR {formatOvr(r.app_ovr.after)}</>}
+                          </span>
+                        ) : (
+                          <span>{' · '}Se iba a quedar {sideLabel(stays, twin)} · iba a unirse {sideLabel(goes, twin)}</span>
+                        )}
+                      </div>
+                      {r.app_ovr?.status === 'failed' ? (
+                        <div className="text-amber-300/90 mt-0.5">
+                          <div>{appRaiseFailedText(playerName(stays), stays.ovr, f.ovr)}</div>
+                          <div className="text-[11.5px] text-white/60">Motivo: {r.app_ovr.message}</div>
+                          <Link
+                            to={`/users?q=${encodeURIComponent(playerName(stays))}`}
+                            className="inline-flex items-center min-h-[44px] text-nova-cyan hover:underline"
+                            onClick={onClose}
+                          >
+                            Ir a Usuarios
+                          </Link>
+                        </div>
+                      ) : r.message && !r.outcome && (
+                        <div className={(r.status === 'merged' ? 'text-amber-300/90' : 'text-white/60') + ' mt-0.5'}>{r.message}</div>
+                      )}
+                      {r.status === 'merged' && (
+                        <button
+                          type="button"
+                          className="inline-flex items-center min-h-[44px] text-[12px] text-nova-cyan hover:underline"
+                          aria-label={`Ver las filas de ${nameOf(finalId)}`}
+                          onClick={() => { onClose(); onOpenPlayer({ id: finalId, name: nameOf(finalId) }); }}
+                        >
+                          Ver filas
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
+          ) : (
+            <p className="text-sm text-rose-300" role="alert">
+              No se pudo terminar el lote. Revisa la lista de posibles repetidos antes de volver a intentarlo.
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            {notFinished ? (
+              <>
+                <button type="button" className="btn min-h-[44px]" onClick={onClose}>Cerrar</button>
+                <button ref={doneRef} type="button" className="btn-primary min-h-[44px]" onClick={backToList}>Volver a revisar</button>
+              </>
+            ) : (
+              <button ref={doneRef} type="button" className="btn-primary min-h-[44px]" onClick={onClose}>Cerrar</button>
+            )}
+          </div>
+        </div>
       )}
     </Modal>
   );
