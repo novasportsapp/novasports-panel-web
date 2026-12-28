@@ -4,17 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { rankingNovaApi } from '@/api/endpoints';
 import { useToast } from '@/ui/Toast';
 import { useConfirm } from '@/ui/Confirm';
+import { circuitName } from '@/lib/promotions';
 import type { RankingNovaCircuitConfig, RankingNovaConfig } from '@/types';
 
 const NETWORK = { networkMode: 'always' as const };
 
-const CIRCUIT_NAME: Record<string, string> = {
-  FEPAD: 'FEPAD (nacional)',
-  'PADEL +': 'Padel+',
-  'BE PADEL': 'Be Padel',
-  'QPT 2030': 'QPT 2030',
-  XPERIENCE: 'Xperience',
-};
 
 export const RANKING_NOVA_CONFIG_KEY = ['ranking-nova-config'];
 
@@ -110,7 +104,8 @@ export function RankingNovaConfigSection() {
             </table>
             <p className="text-[11.5px] text-white/60 px-4 py-3 border-t border-white/[.06]">
               FEPAD vale 1 menos que los circuitos privados: va dentro de la fórmula de la app (el #1 de FEPAD
-              es 87 y el de un circuito, 88), igual en open y en Sub y Seniors.
+              es 87 y el de un circuito, 88), igual en open y en Sub y Seniors. En un ranking con categorías (Primera
+              a Octava), ni esa diferencia ni el castigo sacan al jugador del rango de su categoría.
             </p>
           </div>
 
@@ -149,7 +144,7 @@ function CircuitRow({
   const known = circuit.seasons.map((s) => s.season);
   const next = (known.length ? Math.max(...known) : new Date().getFullYear()) + 1;
   const options = [...new Set([next, ...known, ...(circuit.current_season ? [circuit.current_season] : [])])].sort((a, b) => b - a);
-  const name = CIRCUIT_NAME[circuit.family_label] ?? circuit.family_label;
+  const name = circuitName(circuit.family_label);
   const autoLabel = circuit.current_season == null && circuit.effective_season
     ? `La más reciente (${circuit.effective_season})`
     : 'La más reciente cargada';
@@ -284,7 +279,7 @@ function MissingSeasons({ circuits }: { circuits: RankingNovaCircuitConfig[] }) 
           <li key={b.id}>
             <Link to={`/rankings/${b.id}`} className="text-nova-cyan hover:underline">{b.display_name}</Link>
             <span className="text-white/60">
-              {' '}· {CIRCUIT_NAME[b.family] ?? b.family}
+              {' '}· {circuitName(b.family)}
               {b.season_from_name ? ` · se toma ${b.season_from_name} del nombre` : ' · cuenta como actual'}
             </span>
           </li>
@@ -347,7 +342,7 @@ function PenaltyCard({
       <p id="nova-penalty-help" className={'text-[11px] ' + (bad ? 'text-amber-300' : 'text-white/60')}>
         {bad
           ? 'Un número entero entre 0 y 20.'
-          : 'Se resta a los resultados de la temporada anterior, en open y en Sub y Seniors.'}
+          : 'Se resta a los resultados de la temporada anterior, en open y en Sub y Seniors. En un ranking con categorías (Primera a Octava), el resultado nunca sale del rango de su categoría.'}
       </p>
     </form>
   );

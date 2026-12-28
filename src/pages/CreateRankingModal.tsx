@@ -239,7 +239,7 @@ export function CreateRankingModal({ open, onClose }: Props) {
             />
             <span>
               <span className="block">
-                {usesMeta?.label || 'Usar categorías de nivel (1ª–7ª)'}
+                {usesMeta?.label || 'Usar categorías de nivel (1ª–8ª)'}
               </span>
               {usesMeta?.hint && (
                 <span className="block mt-0.5 text-[11px] text-white/45 leading-snug">

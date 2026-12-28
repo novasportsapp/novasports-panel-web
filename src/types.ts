@@ -29,7 +29,12 @@ export type AdminAchievement = {
 };
 
 export type NovaLeaderboardEntry = {
-  rank: number;
+  /**
+   * Su puesto en el Ranking NOVA de ese tablero (el mismo de la app; puede
+   * saltar números). null = no está en el Ranking NOVA: va al final.
+   */
+  rank: number | null;
+  in_ranking_nova?: boolean;
   athlete_id: string;
   user_id: string | null;
   display_name: string;
@@ -54,7 +59,29 @@ export type NovaLeaderboardResult = {
   total: number;
   limit: number;
   offset: number;
+  /** 'ranking_nova' = orden y puestos del Ranking NOVA; 'ovr' = sin tablero o sin datos del Ranking NOVA. */
+  order_source?: 'ranking_nova' | 'ovr';
 };
+
+/** Avisos de cambio de OVR (Task 8): vista previa. */
+export type OvrChangePreview = {
+  total: number;
+  /** Habrían recibido aviso, pero su tarjeta muestra otro OVR que el general: quedan fuera. */
+  excluded_card_mismatch?: number;
+  counts: { up: number; down: number; category_only: number };
+  players: Array<{
+    athlete_id: string;
+    name: string | null;
+    before_ovr: number;
+    after_ovr: number;
+    before_category: string | null;
+    after_category: string | null;
+    title: string;
+    body: string;
+  }>;
+};
+
+export type OvrChangeSendResult = { sent: number; skipped: number; failed: number; remaining: number };
 
 export type RankingType = 'national' | 'country_open' | 'fip' | 'fip_promises';
 
@@ -193,8 +220,10 @@ export type OvrRow = { max_position: number; ovr: number };
 
 export type OvrReferenceCategoryBand = {
   table: OvrRow[];
-  /** Techo del #1 en esa categoría. */
+  /** OVR del #1 de esa categoría (el más alto). */
   cap: number;
+  /** OVR más bajo de esa categoría (162): nadie de la categoría baja de aquí. Octava (la más baja): 1. */
+  piso?: number;
   beyond: string;
 };
 
@@ -811,6 +840,48 @@ export type RankingNovaPlayerRowEntry = {
   pinned: boolean;
   linked_in_app: boolean;
   verified: boolean;
+};
+
+/** Ascenso de circuito (162, `ranking_nova_promotions`). */
+export type RankingNovaPromotion = {
+  id: string;
+  family_label: string;
+  category: string;
+  category_label: string | null;
+  /** Task 6: segunda categoría en ese circuito y temporada (solo se muestra). */
+  extra_category?: string | null;
+  extra_category_label?: string | null;
+  season_year: number;
+  created_at: string | null;
+  /** null: lo cargó un script en la base, sin usuario. */
+  created_by?: string | null;
+  created_by_name?: string | null;
+  /**
+   * Lo que dice el último recálculo. Cuenta hasta que el jugador tenga en ese
+   * circuito resultados de una temporada posterior (aunque el ascenso sea de
+   * una temporada futura). false no significa «temporada futura».
+   */
+  counted: boolean;
+  season_status: RankingNovaSeasonStatus | null;
+  /** OVR que le da: el mínimo de esa categoría. */
+  ovr: number | null;
+};
+
+export type RankingNovaPromotionsResult = { promotions: RankingNovaPromotion[] };
+
+export type RankingNovaPromotionDeleteResult = RankingNovaPromotionsResult & {
+  deleted: string;
+  /** false: se quitó, pero no se pudo recalcular (el OVR sigue como antes hasta Recalcular). */
+  ranking_nova_recalculated: boolean;
+};
+
+export type RankingNovaSplitResult = {
+  player_id: string;
+  new_player_id: string | null;
+  moved_entries: number;
+  name_keys_moved?: string[];
+  /** 162: cuántos ascensos se fueron con el jugador nuevo. */
+  promotions_moved?: number;
 };
 
 export type RankingNovaBracket = {

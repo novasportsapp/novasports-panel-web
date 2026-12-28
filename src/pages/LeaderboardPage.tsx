@@ -14,6 +14,8 @@ import { UserOvrModal } from './UserOvrModal';
 import { formatOvr } from '@/lib/formatOvr';
 import type { NovaLeaderboardEntry } from '@/types';
 import type { UserRow } from '@/types';
+import { ApiError } from '@/api/client';
+import { leaderboardErrorText } from '@/lib/ovrNotices';
 
 const PAGE_SIZE = 50;
 
@@ -105,9 +107,11 @@ export function LeaderboardPage() {
       <div>
         <h1 className="display">Leaderboard NovaSports</h1>
         <p className="text-[13px] text-white/55 mt-2 max-w-xl">
-          Ranking interno por OVR, separado en masculino y femenino — los mismos dos tableros
-          que ve el jugador en la app. Solo aparecen cuentas activas: suspendidas, bloqueadas,
-          baneadas y eliminadas quedan fuera. Haz clic en OVR para editarlo.
+          Jugadores con cuenta, en el orden y con el puesto del Ranking NOVA (el mismo de la app):
+          open de cada rama o, si eliges una categoría de edad, la de Sub o Seniors. El puesto puede
+          saltar números porque en el medio hay jugadores sin cuenta. Quien no está en el Ranking NOVA
+          va al final, sin puesto. Solo aparecen cuentas activas: suspendidas, bloqueadas, baneadas y
+          eliminadas quedan fuera. Haz clic en OVR para editarlo.
         </p>
       </div>
 
@@ -126,6 +130,13 @@ export function LeaderboardPage() {
             ? ' porque no tienen categoría de edad cargada.'
             : ' porque solo existen los tableros masculino y femenino.'}{' '}
           Corrígelo en el perfil del jugador para que entre al tablero que le corresponde.
+        </div>
+      )}
+
+      {!outOfRanking && query.data?.order_source === 'ovr' && (
+        <div role="status" className="text-[12.5px] text-amber-300/80 bg-amber-400/[.07] border border-amber-400/20 rounded-lg px-3 py-2">
+          No pudimos leer el Ranking NOVA (puede faltar aplicar la migración 164 en la base de datos): por ahora la
+          lista va ordenada por OVR, sin los puestos del Ranking NOVA.
         </div>
       )}
 
@@ -210,7 +221,19 @@ export function LeaderboardPage() {
             </thead>
             <tbody>
               {query.isPending && <SkeletonRows cols={9} rows={10} />}
-              {!query.isPending && entries.length === 0 && (
+              {query.isError && (
+                <tr>
+                  <td colSpan={9} className="px-4 py-6">
+                    <div role="alert" className="flex flex-wrap items-center gap-3 text-red-300">
+                      <span>
+                        {leaderboardErrorText(query.error instanceof Error ? query.error.message : '', query.error instanceof ApiError)}
+                      </span>
+                      <button type="button" className="btn !py-1.5" onClick={() => void query.refetch()}>Reintentar</button>
+                    </div>
+                  </td>
+                </tr>
+              )}
+              {!query.isPending && !query.isError && entries.length === 0 && (
                 <tr>
                   <td colSpan={9}>
                     <EmptyState
@@ -228,16 +251,21 @@ export function LeaderboardPage() {
                 >
                   {/* Posición */}
                   <td className="px-4 py-3 text-white/40 tabular-nums font-mono text-[12px]">
-                    {e.rank}
+                    {e.rank ?? <span aria-hidden>—</span>}
                   </td>
 
                   {/* Jugador */}
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
                       <Avatar name={e.display_name} photoUrl={e.photo_url} size={28} />
-                      <span className="font-medium text-white truncate max-w-[180px]">
-                        {e.display_name}
-                      </span>
+                      <div className="min-w-0">
+                        <span className="block font-medium text-white truncate max-w-[180px]">
+                          {e.display_name}
+                        </span>
+                        {e.rank == null && query.data?.order_source === 'ranking_nova' && (
+                          <span className="block text-[11px] text-amber-300/80">No está en el Ranking NOVA</span>
+                        )}
+                      </div>
                     </div>
                   </td>
 

@@ -18,6 +18,7 @@ import type {
 import { ImportEntriesPanel } from './ImportEntriesPanel';
 import { LinkAthleteModal } from './LinkAthleteModal';
 import { formatOvr } from '@/lib/formatOvr';
+import { categoryRangeText, compactOvrRows, positionsLabel } from '@/lib/ovrReference';
 import { RankingLogoCell, RANKING_LOGO_HINT } from '@/ui/RankingLogoThumb';
 
 function rankingUsesCategories(ranking: RankingSummary): boolean {
@@ -214,7 +215,7 @@ export function RankingEditorPage() {
                       )}
                       {(ranking.ranking_type === 'national' || ranking.ranking_type === 'country_open') && (
                         <span className="badge border border-line bg-white/5 text-white/70">
-                          {rankingUsesCategories(ranking) ? 'Con categorías 1ª–7ª' : 'Sin categorías de nivel'}
+                          {rankingUsesCategories(ranking) ? 'Con categorías 1ª–8ª' : 'Sin categorías de nivel'}
                         </span>
                       )}
                       <span className="badge border border-line bg-white/5 text-white/70">
@@ -473,7 +474,7 @@ function HeaderEdit({
           />
           <span>
             <span className="block">
-              {usesMeta?.label || 'Usar categorías de nivel (1ª–7ª)'}
+              {usesMeta?.label || 'Usar categorías de nivel (1ª–8ª)'}
             </span>
             {usesMeta?.hint && (
               <span className="block mt-0.5 text-[11px] text-white/45 leading-snug">
@@ -1114,6 +1115,12 @@ function Field({
 }
 
 // ---------- OVR reference ----------
+/** Para Primera: el #1 cambia según el tablero (87 FEPAD / 88 circuito). */
+const OTHER_BOARD: Record<string, { key: string; where: string }> = {
+  national: { key: 'country_open', where: 'de un circuito' },
+  country_open: { key: 'national', where: 'de FEPAD' },
+};
+
 function OvrReference({
   rankingType, usesCategories, meta, categories,
 }: {
@@ -1133,6 +1140,16 @@ function OvrReference({
   const band = canPickCategory ? ref.by_category?.[categoryId] : undefined;
   const table = band?.table ?? ref.table;
   const beyond = band?.beyond ?? ref.beyond;
+  const spans = compactOvrRows(table, band?.piso);
+  const other = OTHER_BOARD[rankingType];
+  const otherBands = other ? meta?.[other.key]?.by_category : undefined;
+  const rangeOf = (id: string) => {
+    const b = ref.by_category?.[id];
+    if (!b) return null;
+    const o = otherBands?.[id];
+    return categoryRangeText(id, b, o && other ? { cap: o.cap, where: other.where } : null);
+  };
+  const categoryIds = Object.keys(ref.by_category || {});
 
   return (
     <div>
@@ -1141,45 +1158,46 @@ function OvrReference({
           {ref.categories_note && (
             <p className="text-[11px] text-white/50 leading-relaxed">{ref.categories_note}</p>
           )}
+          <ul className="text-[11px] leading-relaxed" aria-label="Rango de OVR de cada categoría">
+            {categoryIds.map((id) => (
+              <li key={id} className={id === categoryId ? 'text-white font-semibold' : 'text-white/60'}>
+                {rangeOf(id)}
+              </li>
+            ))}
+          </ul>
           <label className="block">
-            <span className="label !mb-1">Categoría</span>
+            <span className="label !mb-1">Ver la tabla de</span>
             <select
               className="input !py-1.5 !text-xs"
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
             >
-              {(categories || Object.keys(ref.by_category || {}).map((id) => ({ id, label: id }))).map((c) => (
+              {(categories || categoryIds.map((id) => ({ id, label: id }))).map((c) => (
                 <option key={c.id} value={c.id}>{c.label || c.id}</option>
               ))}
             </select>
           </label>
-          {band && (
-            <p className="text-[11px] text-white/60 leading-relaxed">
-              #1 de esta categoría → OVR <span className="text-nova-cyan font-semibold tabular-nums">{band.cap}</span>
-              {' '}y de ahí para abajo.
-            </p>
-          )}
         </div>
       )}
       {!canPickCategory && usesCategories === false
         && (rankingType === 'national' || rankingType === 'country_open') && (
         <p className="text-[11px] text-white/50 mb-2 leading-relaxed">
-          Este tablero no usa categorías 1ª–7ª: el OVR sigue el acumulado (curva base).
+          Este tablero no usa categorías 1ª–8ª: el OVR sale del puesto en el ranking acumulado.
         </p>
       )}
       <table className="w-full text-xs">
         <thead>
           <tr>
             <th className="th text-left !py-1">
-              {canPickCategory ? 'Hasta puesto (en categoría)' : 'Hasta puesto'}
+              {canPickCategory ? 'Puesto en la categoría' : 'Puesto'}
             </th>
             <th className="th text-right !py-1">OVR</th>
           </tr>
         </thead>
         <tbody>
-          {table.map((r, i) => (
-            <tr key={i}>
-              <td className="td !py-1 text-white/70">≤ {r.max_position}</td>
+          {spans.map((r) => (
+            <tr key={r.from}>
+              <td className="td !py-1 text-white/70">{positionsLabel(r)}</td>
               <td className="td !py-1 text-right tabular-nums font-semibold text-nova-cyan">
                 {r.ovr}
               </td>

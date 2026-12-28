@@ -20,6 +20,7 @@ import {
   type RankingNovaTarget,
 } from './RankingNovaPlayerModal';
 import { RankingNovaConfigSection, signed, useRankingNovaRules } from './RankingNovaConfigSection';
+import { OvrChangeNoticesButton } from './OvrChangeNoticesButton';
 import { ManualTag, RankingNovaOvrCell, ovrContextLabel, ovrContextOf, ovrFromApp, ovrIsFixed } from './RankingNovaOvrCell';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 
@@ -238,6 +239,7 @@ export function RankingNovaPage() {
       qc.invalidateQueries({ queryKey: ['ranking-nova'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player'] });
+      qc.invalidateQueries({ queryKey: ['ranking-nova-player-promotions'] });
     },
     onError: (e) => toast.error(e),
     onSettled: () => { recalcSending.current = false; },
@@ -452,7 +454,8 @@ export function RankingNovaPage() {
             Todos los jugadores de FEPAD, Padel+, Be Padel, QPT 2030 y Xperience, tengan o no la app.
             Cada jugador tiene dos OVR, como en la app: el open (Hombres y Mujeres), el mejor que logra en los rankings
             open, y el de su categoría (Sub y Seniors), según su puesto. Los dos salen con la misma fórmula que usa la
-            app (el #1 de FEPAD es 87 y el de un circuito, 88); la temporada anterior, {penalty} menos. Tus cambios se mantienen al recalcular.
+            app (el #1 de FEPAD es 87 y el de un circuito, 88); la temporada anterior, {penalty} menos. En un ranking con categorías (Primera a
+            Octava), el resultado nunca sale del rango de su categoría. Tus cambios se mantienen al recalcular.
           </p>
           <div className="flex flex-wrap gap-4 mt-2 text-[12.5px]">
             <a href="#posibles-repetidos" className="text-nova-cyan hover:underline">
@@ -461,13 +464,16 @@ export function RankingNovaPage() {
             <a href="#configuracion" className="text-nova-cyan hover:underline">Configuración</a>
           </div>
         </div>
-        <button
-          className="btn-primary shrink-0"
-          aria-disabled={recalc.isPending}
-          onClick={() => void askRecalc()}
-        >
-          {recalc.isPending ? 'Recalculando…' : 'Recalcular'}
-        </button>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <OvrChangeNoticesButton />
+          <button
+            className="btn-primary shrink-0"
+            aria-disabled={recalc.isPending}
+            onClick={() => void askRecalc()}
+          >
+            {recalc.isPending ? 'Recalculando…' : 'Recalcular'}
+          </button>
+        </div>
       </div>
 
       <SegmentedControl segments={TABS} value={tab} onChange={changeTab} ariaLabel="Tablero del Ranking NOVA" />
@@ -552,7 +558,8 @@ export function RankingNovaPage() {
         confirmó su cuenta en la app · – = sin verificar. «Mostrar borrados y duplicados» muestra también a los que borraste (con
         «Restaurar») y las filas duplicadas de una misma cuenta, que no tienen puesto.
         <br />
-        Con el mismo OVR comparten puesto y el siguiente salta: 1, 1, 3.
+        Cada jugador tiene su propio puesto. Con el mismo OVR va primero quien está mejor en su circuito; quien llega
+        a ese OVR por un ascenso va después; si siguen iguales, por nombre.
         <br />
         Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
         Si dice APP o APP FIJO, el cambio se aplica en su tarjeta de la app y se pide confirmación.

@@ -40,7 +40,7 @@ const CIRCUIT_RESULTS: CircuitPlacement[] = ['Campeón', 'Subcampeón'];
 
 /** Misma lista cerrada que `WIN_CATEGORIES` del backend (obligatoria si se manda categoría en un ranking). */
 const WIN_CATEGORIES = [
-  'Primera', 'Segunda', 'Tercera', 'Cuarta', 'Quinta', 'Sexta', 'Séptima',
+  'Primera', 'Segunda', 'Tercera', 'Cuarta', 'Quinta', 'Sexta', 'Séptima', 'Octava',
   'Sub-12', 'Sub-14', 'Sub-16', 'Sub-18',
   'Senior +35', 'Senior +40', 'Senior +45', 'Senior +50', 'Senior +55',
 ].flatMap((level) => [`${level} · Hombres`, `${level} · Mujeres`]);

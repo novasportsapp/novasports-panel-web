@@ -1,5 +1,6 @@
 import { apiRequest } from './client';
 import type {
+  OvrChangePreview, OvrChangeSendResult,
   Admin, Entry, LinkedEntry, Meta, RankingSummary, RankingEntryFormat, Session, RankingType,
   UserRow, AccountStatus, AccountStatusChange, PanelAdminRow, StorageCleanupSummary,
   ReportRow, ReportsMeta, ReportStatus, ReportsQueue,
@@ -12,6 +13,7 @@ import type {
   OvrContext,
   PartnerBenefit,
   RankingNovaGroup, RankingNovaGender, RankingNovaListResult, RankingNovaPlayerDetail,
+  RankingNovaPromotionDeleteResult, RankingNovaPromotionsResult, RankingNovaSplitResult,
   RankingNovaPlayer, RankingNovaManualPatch, RankingNovaDuplicatesResult, RankingNovaRecalcSummary,
   RankingNovaSearchPlayer, RankingNovaConfig,
 } from '@/types';
@@ -405,6 +407,16 @@ export const leaderboardApi = {
     }),
 };
 
+// ---------- Avisos de cambio de OVR (Task 8) ----------
+export const ovrNoticesApi = {
+  preview: () => apiRequest<OvrChangePreview>('/admin/ovr-change-notices/preview'),
+  /** expectedTotal: el total de la vista previa; si cambió, el backend responde 409 sin enviar. */
+  send: (max: number, expectedTotal: number) =>
+    apiRequest<OvrChangeSendResult>('/admin/ovr-change-notices/send', {
+      method: 'POST', body: { max, expected_total: expectedTotal },
+    }),
+};
+
 // ---------- Ranking NOVA ----------
 export type RankingNovaFilter = {
   group: RankingNovaGroup;
@@ -451,9 +463,19 @@ export const rankingNovaApi = {
     apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/delete`, { method: 'POST' }),
   restore: (id: string) =>
     apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/restore`, { method: 'POST' }),
-  split: (id: string, entryIds: string[]) =>
-    apiRequest<{ player_id: string; new_player_id: string | null; moved_entries: number }>(
-      `/admin/ranking-nova/players/${id}/split`, { method: 'POST', body: { entry_ids: entryIds } }
+  /** Separar filas. `promotionIds`: los ascensos que se van con el jugador nuevo (162). */
+  split: (id: string, entryIds: string[], promotionIds: string[] = []) =>
+    apiRequest<RankingNovaSplitResult>(
+      `/admin/ranking-nova/players/${id}/split`,
+      { method: 'POST', body: promotionIds.length ? { entry_ids: entryIds, promotion_ids: promotionIds } : { entry_ids: entryIds } },
+    ),
+  /** Ascensos de circuito del jugador (162), el más reciente primero. */
+  promotions: (id: string) =>
+    apiRequest<RankingNovaPromotionsResult>(`/admin/ranking-nova/players/${id}/promotions`),
+  /** Quitar un ascenso: recalcula el Ranking NOVA y la cuenta de la app vinculada. */
+  deletePromotion: (id: string, promotionId: string) =>
+    apiRequest<RankingNovaPromotionDeleteResult>(
+      `/admin/ranking-nova/players/${id}/promotions/${promotionId}`, { method: 'DELETE' },
     ),
   merge: (sourceId: string, targetId: string) =>
     apiRequest<{ player_id: string; merged_from: string }>('/admin/ranking-nova/merge', {

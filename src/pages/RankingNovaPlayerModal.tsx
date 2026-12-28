@@ -6,9 +6,15 @@ import { IconTrash } from '@/ui/Icons';
 import { useToast } from '@/ui/Toast';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
-import { signed, useRankingNovaRules } from './RankingNovaConfigSection';
+import {
+  circuitKey, circuitName, initialPromotionChoices, promotionAuthorLine, promotionLine, promotionReviewText,
+  promotionStatusLine, promotionWhat, splitDoneMessage, type PromotionChoice,
+} from '@/lib/promotions';
+import { categoryShort } from '@/lib/ovrReference';
+import { signed, useRankingNovaConfig, useRankingNovaRules } from './RankingNovaConfigSection';
 import type {
-  RankingNovaGender, RankingNovaManualPatch, RankingNovaPlayer, RankingNovaSearchPlayer, RankingNovaSeasonStatus,
+  RankingNovaGender, RankingNovaManualPatch, RankingNovaPlayer, RankingNovaPromotion, RankingNovaSearchPlayer,
+  RankingNovaSeasonStatus,
 } from '@/types';
 
 export const NOVA_CATEGORIES = [
@@ -19,6 +25,7 @@ export const NOVA_CATEGORIES = [
   { id: 'quinta', label: 'Quinta' },
   { id: 'sexta', label: 'Sexta' },
   { id: 'septima', label: 'Séptima' },
+  { id: 'octava', label: 'Octava' },
 ] as const;
 
 export const NOVA_CATEGORY_LABEL: Record<string, string> = Object.fromEntries(
@@ -159,6 +166,22 @@ export function RankingNovaPlayerModal({
     enabled: !!target,
     ...NETWORK,
   });
+  // Ascensos de circuito (162). Aparte del detalle: si fallan, el resto se ve igual.
+  const promos = useQuery({
+    queryKey: ['ranking-nova-player-promotions', target?.id],
+    queryFn: () => rankingNovaApi.promotions(target!.id),
+    enabled: !!target,
+    ...NETWORK,
+  });
+  const promotions = promos.data?.promotions ?? [];
+  // Para decir por qué no cuenta un ascenso (circuito fuera del ranking).
+  const circuitsCfg = useRankingNovaConfig().data?.circuits;
+  const circuitActive = (label: string): boolean | null => {
+    const c = circuitsCfg?.find((x) => circuitKey(x.family_label) === circuitKey(label));
+    return c ? c.is_active : null;
+  };
+  // I1: se quitó un ascenso pero el recálculo falló. Aviso fijo hasta recalcular.
+  const [pendingRecalc, setPendingRecalc] = useState(false);
   const player = detail.data?.player;
   const rows = detail.data?.rows ?? [];
   const brackets = detail.data?.brackets ?? [];
@@ -197,6 +220,7 @@ export function RankingNovaPlayerModal({
   useEffect(() => {
     if (!target) {
       setForm(null);
+      setPendingRecalc(false);
       setSelected(new Set());
       sending.current = false;
     }
@@ -215,6 +239,7 @@ export function RankingNovaPlayerModal({
     qc.invalidateQueries({ queryKey: ['ranking-nova'] });
     qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
     qc.invalidateQueries({ queryKey: ['ranking-nova-player', target?.id] });
+    qc.invalidateQueries({ queryKey: ['ranking-nova-player-promotions', target?.id] });
   };
 
   const settle = { onSettled: () => { sending.current = false; } };
@@ -251,12 +276,44 @@ export function RankingNovaPlayerModal({
   });
 
   const split = useMutation({
-    mutationFn: () => rankingNovaApi.split(player!.id, [...selected]),
-    onSuccess: (r) => {
-      toast.success(`${r.moved_entries === 1 ? 'Fila separada' : `${r.moved_entries} filas separadas`} en un jugador nuevo`);
+    /** hadPromotions: el jugador tenía ascensos (el aviso dice cuántos se movieron). */
+    mutationFn: (v: { promotionIds: string[]; hadPromotions: boolean }) =>
+      rankingNovaApi.split(player!.id, [...selected], v.promotionIds),
+    onSuccess: (r, v) => {
+      toast.success(splitDoneMessage(r.moved_entries, v.hadPromotions ? r.promotions_moved ?? 0 : null));
       setSelected(new Set());
       refresh();
       focusOvr();
+    },
+    onError: (e) => toast.error(e),
+    ...settle,
+    ...NETWORK,
+  });
+
+  const removePromotion = useMutation({
+    mutationFn: (p: RankingNovaPromotion) => rankingNovaApi.deletePromotion(player!.id, p.id),
+    onSuccess: (r, p) => {
+      const what = promotionWhat(p);
+      if (r.ranking_nova_recalculated) toast.success(`Quitamos ${what}. Su OVR ya está actualizado, también en la app.`);
+      else setPendingRecalc(true);
+      refresh();
+      focusOvr();
+    },
+    onError: (e) => {
+      toast.error(e);
+      refresh();
+    },
+    ...settle,
+    ...NETWORK,
+  });
+
+  const recalcNow = useMutation({
+    mutationFn: () => rankingNovaApi.recalculate(),
+    onSuccess: () => {
+      setPendingRecalc(false);
+      toast.success('Listo: recalculamos el ranking. Su OVR ya está actualizado, también en la app.');
+      qc.invalidateQueries({ queryKey: ['ranking-nova-player'] });
+      refresh();
     },
     onError: (e) => toast.error(e),
     ...settle,
@@ -294,7 +351,8 @@ export function RankingNovaPlayerModal({
     sharedName: target?.sharedName,
     sharedHidden: target?.sharedHidden,
   };
-  const busy = save.isPending || clear.isPending || split.isPending || reactivate.isPending || unmark.isPending;
+  const busy = save.isPending || clear.isPending || split.isPending || reactivate.isPending || unmark.isPending
+    || removePromotion.isPending || recalcNow.isPending;
   const patch = player && form ? diff(player, form) : {};
   const dirty = !!player && !!form && Object.keys(patch).length > 0;
   const ovrMsg = form ? ovrError(form.ovr) : null;
@@ -352,23 +410,60 @@ export function RankingNovaPlayerModal({
   };
 
   const askSplit = async () => {
+    // Sin la lista de ascensos no se separa a ciegas: se quedarían con este
+    // jugador sin avisar (ver el aviso y «Reintentar» junto al botón).
+    if (!promos.isSuccess) return;
+    const choices = initialPromotionChoices(promotions, rows, selected);
+    const chosen = { current: promotions.filter((p) => choices[p.id]?.checked).map((p) => p.id) };
     const ok = await ask({
       title: 'Separar filas',
       message: (
         <div className="space-y-2">
           <p>
             {selected.size === 1 ? 'La fila elegida pasa' : `Las ${selected.size} filas elegidas pasan`} a
-            un jugador nuevo, y los dos quedan marcados como <strong>personas distintas</strong>.
+            un jugador nuevo, y los dos quedan marcados como <strong>personas distintas</strong>:
           </p>
+          <ul className="text-[12px] text-white/70 list-disc pl-5 max-h-28 overflow-y-auto">
+            {rows.filter((r) => selected.has(r.entry_id)).map((r) => (
+              <li key={r.entry_id}>
+                {r.ranking_name}
+                {r.player_name ? ` · ${r.player_name}` : ''}
+                {r.position != null ? ` · puesto ${r.position}` : ''}
+              </li>
+            ))}
+          </ul>
           <p className="text-white/60">
             Se mantiene aunque se recalcule o se vuelva a importar el ranking. Si las filas vienen de
             un junte, el nombre también vuelve al jugador nuevo para las próximas temporadas.
           </p>
+          {promotions.length > 0 && (
+            <PromotionPicker
+              promotions={promotions}
+              choices={choices}
+              stayName={player?.display_name || target?.name || 'este jugador'}
+              onChange={(ids) => { chosen.current = ids; }}
+            />
+          )}
         </div>
       ),
       confirmLabel: 'Separar',
     });
-    if (ok) once(() => split.mutate());
+    if (ok) once(() => split.mutate({ promotionIds: chosen.current, hadPromotions: promotions.length > 0 }));
+  };
+
+  const askRemovePromotion = async (p: RankingNovaPromotion) => {
+    const ok = await ask({
+      title: `¿Quitar ${promotionWhat(p)}?`,
+      message: (
+        <p>
+          {player?.display_name || target?.name || 'El jugador'} pierde este ascenso y su OVR vuelve a calcularse con
+          sus resultados, también en la app. Desde el panel no puedes volver a cargarlo.
+        </p>
+      ),
+      confirmLabel: 'Quitar ascenso',
+      danger: true,
+    });
+    if (ok) once(() => removePromotion.mutate(p));
   };
 
   const toggle = (id: string) =>
@@ -609,6 +704,36 @@ export function RankingNovaPlayerModal({
             )}
           </div>
 
+          {pendingRecalc && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/[.07] px-3 py-2 text-[12.5px]">
+              <span className="text-amber-300">
+                Quitamos el ascenso, pero falta recalcular: su OVR, también en la app, sigue como antes.
+              </span>
+              <button
+                type="button"
+                className="btn !py-1 !px-2"
+                aria-disabled={busy}
+                onClick={() => once(() => recalcNow.mutate())}
+              >
+                {recalcNow.isPending ? 'Recalculando…' : 'Recalcular ahora'}
+              </button>
+            </div>
+          )}
+
+          {/* Ascensos de circuito (162): solo si tiene, o si no se pudieron cargar */}
+          <PromotionsSection
+            promotions={promotions}
+            loading={promos.isPending}
+            circuitActive={circuitActive}
+            loadError={promos.isError}
+            retrying={promos.isFetching}
+            onRetry={() => void promos.refetch()}
+            busy={busy}
+            dirty={dirty}
+            removingId={removePromotion.isPending ? removePromotion.variables?.id ?? null : null}
+            onRemove={(p) => { if (!busy && !dirty) void askRemovePromotion(p); }}
+          />
+
           {/* Filas del jugador */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -616,9 +741,9 @@ export function RankingNovaPlayerModal({
               <button
                 type="button"
                 className="btn-ghost !py-1 !px-2 text-[12px]"
-                aria-disabled={selected.size === 0 || busy || dirty}
+                aria-disabled={selected.size === 0 || busy || dirty || !promos.isSuccess}
                 onClick={() => {
-                  if (selected.size === 0 || busy || dirty) return;
+                  if (selected.size === 0 || busy || dirty || !promos.isSuccess) return;
                   void askSplit();
                 }}
               >
@@ -627,6 +752,14 @@ export function RankingNovaPlayerModal({
             </div>
             {dirty && selected.size > 0 && (
               <p className="text-[11.5px] text-amber-300 mb-2" role="status">Guarda o descarta los cambios antes de separar.</p>
+            )}
+            {!dirty && selected.size > 0 && promos.isPending && (
+              <p className="text-[11.5px] text-white/60 mb-2" role="status">Cargando sus ascensos antes de separar…</p>
+            )}
+            {selected.size > 0 && promos.isError && (
+              <p className="text-[11.5px] text-amber-300 mb-2" role="status">
+                Para separar, primero hay que cargar sus ascensos (arriba, «Reintentar»).
+              </p>
             )}
             <div className="card relative overflow-x-auto max-h-64 overflow-y-auto">
               <table className="w-full text-[12.5px]">
@@ -679,7 +812,8 @@ export function RankingNovaPlayerModal({
             </div>
             <p className="text-[11px] text-white/60 mt-1">
               El OVR de cada fila, open o de Sub y Seniors, sale de la fórmula de la app (el #1 de FEPAD es 87 y el de un
-              circuito, 88) e incluye la temporada anterior ({signed(-penalty)}). Las filas atenuadas no cuentan para el OVR.
+              circuito, 88) e incluye la temporada anterior ({signed(-penalty)}); con categoría (Primera a Octava), nunca sale
+              del rango de esa categoría. Las filas atenuadas no cuentan para el OVR.
             </p>
           </div>
 
@@ -1033,5 +1167,118 @@ function OvrField({
         </p>
       )}
     </div>
+  );
+}
+
+// ============================================================================
+// Ascensos de circuito (162)
+// ============================================================================
+
+function PromotionsSection({
+  promotions, loading, circuitActive, loadError, retrying, onRetry, busy, dirty, removingId, onRemove,
+}: {
+  promotions: RankingNovaPromotion[];
+  loading: boolean;
+  circuitActive: (label: string) => boolean | null;
+  loadError: boolean;
+  retrying: boolean;
+  onRetry: () => void;
+  busy: boolean;
+  /** Cambios sin guardar: quitar recalcula y el formulario volvería a lo guardado. */
+  dirty: boolean;
+  removingId: string | null;
+  onRemove: (p: RankingNovaPromotion) => void;
+}) {
+  if (loadError) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2 text-[12.5px]">
+        <span className="text-amber-300">No pudimos cargar sus ascensos de circuito. Inténtalo de nuevo.</span>
+        <button
+          type="button"
+          className="btn-ghost !py-1 !px-2"
+          aria-disabled={retrying}
+          onClick={() => { if (!retrying) onRetry(); }}
+        >
+          {retrying ? 'Cargando…' : 'Reintentar'}
+        </button>
+      </div>
+    );
+  }
+  if (loading) return <div className="text-[12px] text-white/60" aria-busy="true">Cargando ascensos…</div>;
+  if (!promotions.length) return null;
+  return (
+    <div>
+      <div className="label">Ascensos de circuito</div>
+      <ul className="card divide-y divide-white/[.06]">
+        {promotions.map((p) => {
+          const status = promotionStatusLine(p, circuitActive(p.family_label));
+          return (
+            <li key={p.id} className={'flex flex-wrap items-start justify-between gap-2 px-3 py-2 text-[12.5px] ' + (p.counted ? '' : 'opacity-70')}>
+              <div className="min-w-0">
+                <div>{promotionLine(p)}</div>
+                <div className="text-[11px] text-white/60">{promotionAuthorLine(p)}</div>
+                {status && <div className="text-[11px] text-amber-300/90">{status}</div>}
+              </div>
+              <button
+                type="button"
+                className="btn-ghost !py-1 !px-2 shrink-0"
+                aria-label={`Quitar ${promotionWhat(p)}`}
+                aria-disabled={busy || dirty}
+                title={dirty ? 'Guarda o descarta los cambios primero.' : undefined}
+                onClick={() => onRemove(p)}
+              >
+                {removingId === p.id ? 'Quitando…' : 'Quitar'}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className={'text-[11px] mt-1 ' + (dirty ? 'text-amber-300' : 'text-white/60')}>
+        {dirty
+          ? 'Guarda o descarta los cambios antes de quitar un ascenso.'
+          : 'Un ascenso le da el OVR más bajo de esa categoría, salvo que ya tenga uno más alto por otro circuito.'}
+      </p>
+    </div>
+  );
+}
+
+/** Casillas del diálogo de separar: qué ascensos se van con el jugador nuevo. */
+function PromotionPicker({
+  promotions, choices, stayName, onChange,
+}: {
+  promotions: RankingNovaPromotion[];
+  choices: Record<string, PromotionChoice>;
+  stayName: string;
+  onChange: (ids: string[]) => void;
+}) {
+  const [checked, setChecked] = useState<Set<string>>(
+    () => new Set(promotions.filter((p) => choices[p.id]?.checked).map((p) => p.id)),
+  );
+  const toggle = (id: string) => {
+    const n = new Set(checked);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    setChecked(n);
+    onChange(promotions.filter((p) => n.has(p.id)).map((p) => p.id));
+  };
+  return (
+    <fieldset className="space-y-1.5 pt-1">
+      <legend className="text-white/85 font-medium mb-1">¿Qué ascensos se van con el jugador nuevo?</legend>
+      {promotions.map((p) => {
+        const review = promotionReviewText(choices[p.id]?.review ?? null, p.family_label);
+        return (
+          <label key={p.id} className="flex items-start gap-2 text-[12.5px] cursor-pointer">
+            <input type="checkbox" className="mt-0.5" checked={checked.has(p.id)} onChange={() => toggle(p.id)} />
+            <span>
+              {promotionLine(p)}
+              {review && <span className="block text-[11px] text-amber-300">{review}</span>}
+            </span>
+          </label>
+        );
+      })}
+      <p className="text-[11px] text-white/60">
+        Los que no marques se quedan con {stayName}. Después de separar no puedes mover un ascenso desde aquí:
+        si te equivocas, junta los dos jugadores (los ascensos pasan al que queda) y vuelve a separar.
+      </p>
+    </fieldset>
   );
 }
