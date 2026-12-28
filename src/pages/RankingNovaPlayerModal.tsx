@@ -11,6 +11,10 @@ import {
   promotionStatusLine, promotionWhat, splitDoneMessage, type PromotionChoice,
 } from '@/lib/promotions';
 import { categoryShort } from '@/lib/ovrReference';
+import {
+  bandWarning, displayCategoriesChanged, displayCategoriesError, displayCategoriesFromForm, displayFormFrom, displayPreview,
+  initialChoice, sameAsAuto, shownForm, type DisplayForm, type MinorLabel,
+} from '@/lib/displayCategories';
 import { signed, useRankingNovaConfig, useRankingNovaRules } from './RankingNovaConfigSection';
 import type {
   RankingNovaGender, RankingNovaManualPatch, RankingNovaPlayer, RankingNovaPromotion, RankingNovaSearchPlayer,
@@ -65,6 +69,9 @@ type Form = {
   name: string;
   gender: '' | RankingNovaGender;
   hidden: boolean;
+  /** 166: categorías que se muestran ('' = automática / ninguna). */
+  display1: string;
+  display2: string;
 };
 
 /**
@@ -92,6 +99,11 @@ function singleAppOvr(p: Pick<RankingNovaPlayer, 'app'>): boolean {
   return !!p.app && p.app.adult !== false;
 }
 
+/** 166: se rotula como menor («Sub 16 · …»): se muestra solo la categoría principal. */
+function minorOf(p: Pick<RankingNovaPlayer, 'category_minor' | 'category_sub_label'>): MinorLabel {
+  return { minor: !!p.category_minor, subLabel: p.category_sub_label ?? null };
+}
+
 function formFrom(p: RankingNovaPlayer): Form {
   const ovr = fixedOvr(p, 'open');
   const cat = fixedOvr(p, 'category');
@@ -102,6 +114,7 @@ function formFrom(p: RankingNovaPlayer): Form {
     name: p.manual_display_name ?? '',
     gender: p.manual_gender ?? '',
     hidden: p.hidden,
+    ...displayFormFrom(p.display_categories),
   };
 }
 
@@ -158,6 +171,7 @@ export function RankingNovaPlayerModal({
   const focusOvr = () => requestAnimationFrame(() => ovrRef.current?.focus());
   const ovrHelpId = useId();
   const catHelpId = useId();
+  const rankCatHelpId = useId();
   const { penalty } = useRankingNovaRules();
 
   const detail = useQuery({
@@ -247,7 +261,23 @@ export function RankingNovaPlayerModal({
   const save = useMutation({
     mutationFn: async () => {
       const patch = diff(player!, form!);
-      if (Object.keys(patch).length) await rankingNovaApi.update(player!.id, patch);
+      const sentPatch = Object.keys(patch).length > 0;
+      if (sentPatch) await rankingNovaApi.update(player!.id, patch);
+      // 166: las categorías que se muestran van por su propia ruta. Si fallan
+      // después de guardar lo demás, el aviso lo dice (no parece que no se guardó nada).
+      const minor = minorOf(player!);
+      if (displayCategoriesChanged(player!.display_categories, form!.display1, form!.display2, minor)) {
+        // En Sub se manda solo la principal (es lo único que se muestra).
+        const shown = shownForm(form!.display1, form!.display2, minor);
+        try {
+          await rankingNovaApi.setDisplayCategories(player!.id, displayCategoriesFromForm(shown.display1, shown.display2));
+        } catch (e) {
+          const why = e instanceof Error ? e.message : String(e);
+          throw new Error(sentPatch
+            ? `Se guardaron los demás cambios. Las categorías que se muestran no: ${why}`
+            : `No se guardaron las categorías que se muestran: ${why}`);
+        }
+      }
     },
     onSuccess: () => {
       toast.success('Jugador actualizado');
@@ -354,9 +384,11 @@ export function RankingNovaPlayerModal({
   const busy = save.isPending || clear.isPending || split.isPending || reactivate.isPending || unmark.isPending
     || removePromotion.isPending || recalcNow.isPending;
   const patch = player && form ? diff(player, form) : {};
-  const dirty = !!player && !!form && Object.keys(patch).length > 0;
+  const displayDirty = !!player && !!form && displayCategoriesChanged(player.display_categories, form.display1, form.display2, minorOf(player));
+  const dirty = !!player && !!form && (Object.keys(patch).length > 0 || displayDirty);
   const ovrMsg = form ? ovrError(form.ovr) : null;
   const catMsg = form ? ovrError(form.catOvr) : null;
+  const displayMsg = form ? displayCategoriesError(form.display1, form.display2) : null;
 
   /** Una acción a la vez, aunque el botón reciba dos clics. */
   const once = (fn: () => void) => {
@@ -381,7 +413,7 @@ export function RankingNovaPlayerModal({
   };
 
   const submit = () => {
-    if (!dirty || ovrMsg || catMsg) return;
+    if (!dirty || ovrMsg || catMsg || displayMsg) return;
     // El foco queda en "Guardar" (no se deshabilita) para que no caiga en body.
     saveRef.current?.focus();
     once(() => save.mutate());
@@ -395,12 +427,12 @@ export function RankingNovaPlayerModal({
         <p>
           Se borran la categoría, el nombre y la rama que pusiste
           {appFixed ? ', y el OVR que fijaste en la app (open y de categoría)' : ''}. Vuelve al OVR que calcula la app.
-          Si está borrado del Ranking NOVA, seguirá borrado.
+          Si está borrado del Ranking NOVA, seguirá borrado. Las categorías que se muestran no cambian.
         </p>
       ) : (
         <p>
           Se borran el OVR, la categoría, el nombre y la rama que pusiste. Vuelve al OVR estimado.
-          Si está borrado del Ranking NOVA, seguirá borrado.
+          Si está borrado del Ranking NOVA, seguirá borrado. Las categorías que se muestran no cambian.
         </p>
       ),
       confirmLabel: 'Quitar ajuste',
@@ -617,20 +649,35 @@ export function RankingNovaPlayerModal({
               />
             )}
             <div>
-              <label className="label" htmlFor="nova-cat">Categoría</label>
+              <label className="label" htmlFor="nova-cat">Categoría del ranking</label>
               <select
                 id="nova-cat"
                 className="input"
                 value={form.category}
                 disabled={busy}
+                aria-describedby={rankCatHelpId}
                 onChange={(e) => set('category', e.target.value)}
               >
                 <option value="">
-                  Automática (la del ranking){player.estimated_category ? `: ${NOVA_CATEGORY_LABEL[player.estimated_category] ?? player.estimated_category}` : ': sin categoría'}
+                  Automática{player.estimated_category ? `: ${NOVA_CATEGORY_LABEL[player.estimated_category] ?? player.estimated_category}` : ': sin categoría'}
                 </option>
                 {NOVA_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
               </select>
+              <p id={rankCatHelpId} className="text-[11px] text-white/60 mt-1">
+                La de su fila del ranking. No fija lo que se muestra: para eso usa «Categorías que se muestran».
+              </p>
             </div>
+            <DisplayCategoriesField
+              key={player.id}
+              display1={form.display1}
+              display2={form.display2}
+              ovr={player.ovr}
+              minor={minorOf(player)}
+              auto={player.category_display_auto ?? null}
+              error={displayMsg}
+              busy={busy}
+              onChange={(d1, d2) => setForm((f) => (f ? { ...f, display1: d1, display2: d2 } : f))}
+            />
             <div>
               <label className="label" htmlFor="nova-name">Nombre visible</label>
               <input
@@ -882,6 +929,116 @@ export function RankingNovaPlayerModal({
 // ============================================================================
 // Juntar con otro jugador (buscador): sirve también para nombres poco parecidos
 // ============================================================================
+
+/**
+ * 166: «Categorías que se muestran»: automática (lo que dan su OVR y sus
+ * circuitos) o una o dos elegidas. Solo el rótulo (app, tarjeta y panel), no el OVR.
+ * Al pasar a «Elegir» trae lo que da hoy la automática o lo último elegido.
+ */
+function DisplayCategoriesField({
+  display1, display2, ovr, minor, auto, error, busy, onChange,
+}: {
+  display1: string;
+  display2: string;
+  ovr: number | null;
+  minor: MinorLabel;
+  auto: string | null;
+  error: string | null;
+  busy: boolean;
+  onChange: (display1: string, display2: string) => void;
+}) {
+  const previewId = useId();
+  const errId = useId();
+  const warnId = useId();
+  const fixed = !!display1;
+  // Lo último elegido en este editor, por si vuelve a Automática y otra vez a Elegir.
+  const last = useRef<DisplayForm | null>(fixed ? { display1, display2 } : null);
+  if (fixed) last.current = { display1, display2 };
+  const warning = bandWarning(ovr, display1, display2, minor);
+  const same = fixed && sameAsAuto(display1, display2, auto, minor);
+  const described = [previewId, warning ? warnId : null, error ? errId : null].filter(Boolean).join(' ');
+  return (
+    <fieldset className="sm:col-span-2" aria-describedby={described}>
+      <legend className="label">Categorías que se muestran</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <label className="inline-flex items-center gap-2 min-h-[32px]">
+          <input
+            type="radio"
+            name="nova-display-mode"
+            checked={!fixed}
+            disabled={busy}
+            onChange={() => onChange('', '')}
+          />
+          Automática (lo que dan su OVR y sus circuitos)
+        </label>
+        <label className="inline-flex items-center gap-2 min-h-[32px]">
+          <input
+            type="radio"
+            name="nova-display-mode"
+            checked={fixed}
+            disabled={busy}
+            onChange={() => {
+              if (fixed) return;
+              const start = initialChoice(auto, last.current, minor);
+              onChange(start.display1, start.display2);
+            }}
+          />
+          Elegir las categorías
+        </label>
+      </div>
+      {fixed && (
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          <div>
+            <label className="label" htmlFor="nova-display-1">Principal</label>
+            <select
+              id="nova-display-1"
+              className="input"
+              value={display1}
+              disabled={busy}
+              aria-describedby={described}
+              onChange={(e) => onChange(e.target.value, display2 === e.target.value ? '' : display2)}
+            >
+              {NOVA_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          </div>
+          {minor.minor ? (
+            <p className="text-[11px] text-white/60 self-end pb-2">
+              En Sub se muestra solo la principal ({minor.subLabel ? `${minor.subLabel} · …` : 'una categoría'}).
+            </p>
+          ) : (
+            <div>
+              <label className="label" htmlFor="nova-display-2">Otra categoría (opcional)</label>
+              <select
+                id="nova-display-2"
+                className="input"
+                value={display2}
+                disabled={busy}
+                aria-describedby={described}
+                onChange={(e) => onChange(display1, e.target.value)}
+              >
+                <option value="">Ninguna</option>
+                {NOVA_CATEGORIES.filter((c) => c.id !== display1).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+            </div>
+          )}
+        </div>
+      )}
+      <p id={previewId} aria-live="polite" className="text-[11px] text-white/60 mt-1">
+        Se verá: <span className="text-white/90 font-medium whitespace-nowrap">{displayPreview(display1, display2, auto, minor)}</span>
+        {fixed && (
+          <>
+            {same && ' (igual que la automática, pero ya no cambiará sola)'}
+            {' · '}queda fijada: no cambia aunque cambien su OVR o sus circuitos, y no cambia el OVR.
+            <br />
+            Automática daría: <span className="whitespace-nowrap">{auto?.trim() || 'sin categoría'}</span>
+          </>
+        )}
+      </p>
+      {warning && <p id={warnId} role="status" className="text-[11px] text-amber-300 mt-1">{warning}</p>}
+      {error && <p id={errId} role="alert" className="text-[11px] text-red-300 mt-1">{error}</p>}
+    </fieldset>
+  );
+}
 
 function SideSummary({ name, ovr, circuits, names }: { name: string | null; ovr: number | null; circuits: string[]; names: string[] }) {
   return (
@@ -1236,7 +1393,7 @@ function PromotionsSection({
       <p className={'text-[11px] mt-1 ' + (dirty ? 'text-amber-300' : 'text-white/60')}>
         {dirty
           ? 'Guarda o descarta los cambios antes de quitar un ascenso.'
-          : 'Un ascenso le da el OVR más bajo de esa categoría, salvo que ya tenga uno más alto por otro circuito.'}
+          : 'Un ascenso deja su OVR justo arriba del piso de esa categoría (Primera 85, Segunda 76…), así se muestra solo esa; con dos categorías, en el piso de la más alta. Si ya tiene uno más alto por sus resultados, se queda con ese. Al subir, deja de mostrar las categorías de abajo.'}
       </p>
     </div>
   );

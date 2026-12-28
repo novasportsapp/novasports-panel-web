@@ -508,3 +508,9 @@ input[type="radio"] {
 @media (prefers-reduced-motion: reduce) {
   .progress-indeterminate { animation: none; width: 100%; opacity: 0.5; }
 }
+
+/* Con un modal abierto, los avisos van arriba: abajo tapaban «Guardar cambios». */
+body:has([role="dialog"]) .toast-box {
+  top: 1.25rem;
+  bottom: auto;
+}

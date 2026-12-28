@@ -76,6 +76,8 @@ export type OvrChangePreview = {
     after_ovr: number;
     before_category: string | null;
     after_category: string | null;
+    /** 166: el rótulo de la tarjeta, el mismo que dice el aviso. */
+    after_category_label?: string | null;
     title: string;
     body: string;
   }>;
@@ -738,6 +740,15 @@ export type RankingNovaEntry = {
   bracket_season: RankingNovaSeasonStatus | null;
   category: string | null;
   category_label: string | null;
+  /** 28-12: la categoría como la ve la app («Primera · Segunda»). Falta en un backend viejo. */
+  category_display?: string | null;
+  /** 166: la que daría lo automático; las elegidas por el admin (null = automática). */
+  category_display_auto?: string | null;
+  display_categories?: string[] | null;
+  category_display_fixed?: boolean;
+  /** 166: se rotula como menor («Sub 16 · Tercera») y su categoría Sub. */
+  category_minor?: boolean;
+  category_sub_label?: string | null;
   category_is_manual: boolean;
   circuits: string[];
   has_open: boolean;
@@ -820,6 +831,12 @@ export type RankingNovaPlayer = {
   has_open: boolean;
   entry_count: number;
   manual_updated_at: string | null;
+  /** 166: categorías elegidas por el admin (null = automática) y cómo se ve. Faltan en un backend viejo. */
+  display_categories?: string[] | null;
+  category_display?: string | null;
+  category_display_auto?: string | null;
+  category_minor?: boolean;
+  category_sub_label?: string | null;
 };
 
 export type RankingNovaPlayerRowEntry = {
@@ -951,6 +968,11 @@ export type RankingNovaCandidateSide = {
   ranking_names: string[];
   category: string | null;
   category_label: string | null;
+  /** 28-12: la categoría como la ve la app. Falta en un backend viejo. */
+  category_display?: string | null;
+  /** 166: las elegidas por el admin (null = automática). */
+  display_categories?: string[] | null;
+  category_display_fixed?: boolean;
   has_manual: boolean;
   season_active: boolean;
 };

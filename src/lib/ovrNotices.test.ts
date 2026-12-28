@@ -25,6 +25,15 @@ assert.equal(noticeChangeLine({ before_ovr: 70, after_ovr: 74, before_category: 
 assert.equal(noticeChangeLine({ before_ovr: 76, after_ovr: 74, before_category: 'segunda', after_category: 'segunda' }), 'OVR 76 → 74 · Segunda');
 assert.equal(noticeChangeLine({ before_ovr: 74, after_ovr: 74, before_category: 'tercera', after_category: 'segunda' }), 'OVR 74 · Tercera → Segunda');
 assert.equal(noticeChangeLine({ before_ovr: 20, after_ovr: 22, before_category: null, after_category: 'octava' }), 'OVR 20 → 22 · Octava');
+// 166: con el rótulo de la tarjeta (cercanía, ascensos, elegidas), ese.
+assert.equal(
+  noticeChangeLine({ before_ovr: 70, after_ovr: 74, before_category: 'tercera', after_category: 'segunda', after_category_label: 'Segunda · Tercera' }),
+  'OVR 70 → 74 · Tercera → Segunda · Tercera',
+);
+assert.equal(
+  noticeChangeLine({ before_ovr: 76, after_ovr: 84, before_category: 'primera', after_category: 'primera', after_category_label: 'Primera · Segunda' }),
+  'OVR 76 → 84 · Primera · Segunda',
+);
 
 assert.equal(sendResultText({ sent: 3, skipped: 0, failed: 0, remaining: 0 }), 'Enviamos 3 avisos.');
 assert.equal(sendResultText({ sent: 1, skipped: 0, failed: 0, remaining: 0 }), 'Enviamos 1 aviso.');

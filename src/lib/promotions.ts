@@ -42,13 +42,17 @@ export function promotionWhat(p: Pick<PromotionLike, 'category' | 'extra_categor
   return `el ascenso a ${promotionCategories(p)} de ${circuitName(p.family_label)}`;
 }
 
-/** «Padel+ · Segunda · temporada 2027 · OVR mínimo 74»; con segunda categoría, «MPT · Quinta y Sexta · …». */
+/**
+ * «Padel+ · Segunda · temporada 2027 · da OVR 76»; con segunda categoría, «MPT · Quinta y Sexta · …».
+ * El OVR es el que da el ascenso (166: piso + 2, o el piso de la más alta con dos categorías);
+ * el jugador queda con ese o con uno más alto por sus resultados.
+ */
 export function promotionLine(p: PromotionLike): string {
   return [
     circuitName(p.family_label),
     promotionCategories(p),
     `temporada ${p.season_year}`,
-    p.ovr != null ? `OVR mínimo ${p.ovr}` : null,
+    p.ovr != null ? `da OVR ${p.ovr}` : null,
   ].filter(Boolean).join(' · ');
 }
 

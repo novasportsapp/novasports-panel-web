@@ -27,10 +27,12 @@ export function noticesSummary(p: { total: number; counts: Counts; excluded_card
 /** «OVR 70 → 74 · Tercera → Segunda», «OVR 76 → 74 · Segunda», «OVR 74 · Tercera → Segunda». */
 export function noticeChangeLine(p: {
   before_ovr: number; after_ovr: number; before_category: string | null; after_category: string | null;
+  /** 166: el rótulo de la tarjeta («Primera · Segunda»), el mismo que dice el aviso. */
+  after_category_label?: string | null;
 }): string {
   const ovr = p.before_ovr === p.after_ovr ? `OVR ${p.after_ovr}` : `OVR ${p.before_ovr} → ${p.after_ovr}`;
   if (!p.after_category) return ovr;
-  const after = categoryShort(p.after_category);
+  const after = p.after_category_label?.trim() || categoryShort(p.after_category);
   if (!p.before_category || p.before_category === p.after_category) return `${ovr} · ${after}`;
   return `${ovr} · ${categoryShort(p.before_category)} → ${after}`;
 }

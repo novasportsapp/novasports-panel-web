@@ -455,6 +455,11 @@ export const rankingNovaApi = {
     apiRequest<RankingNovaPlayerDetail>(`/admin/ranking-nova/players/${id}`),
   update: (id: string, body: RankingNovaManualPatch) =>
     apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}`, { method: 'PATCH', body }),
+  /** 166: las categorías exactas que se muestran (1 o 2) o null = automática. */
+  setDisplayCategories: (id: string, categories: string[] | null) =>
+    apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/display-categories`, {
+      method: 'PUT', body: { categories },
+    }),
   setHidden: (id: string, hidden: boolean) =>
     apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/hide`, {
       method: 'POST', body: { hidden },

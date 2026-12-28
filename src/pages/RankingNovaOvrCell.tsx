@@ -250,7 +250,7 @@ export function RankingNovaOvrCell({
 
 export function ManualTag({ what, id }: { what: string; id?: string }) {
   return (
-    <span className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-nova-cyan/20 text-nova-cyan align-middle">
+    <span title={`${what} puesto a mano`} className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[10px] font-semibold bg-nova-cyan/20 text-nova-cyan align-middle whitespace-nowrap">
       <span aria-hidden>MANUAL</span>
       <span id={id} className="sr-only">{what} puesto a mano</span>
     </span>

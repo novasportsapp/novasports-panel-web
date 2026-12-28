@@ -82,7 +82,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {toasts.length > 0 && <div aria-hidden className="sm:hidden" style={{ height: boxHeight + 28 }} />}
       <div
         ref={box}
-        className="fixed bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 flex flex-col gap-2 sm:max-w-sm"
+        className="toast-box fixed bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 flex flex-col gap-2 sm:max-w-sm"
         role="status"
         aria-live="polite"
       >

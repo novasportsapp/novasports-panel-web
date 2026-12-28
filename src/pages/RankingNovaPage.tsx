@@ -14,6 +14,8 @@ import { IconCheck, IconEdit, IconRestore, IconSearch, IconTrash } from '@/ui/Ic
 import { useToast } from '@/ui/Toast';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
+import { candidateCategoryText, entryCategoryText } from '@/lib/categoryDisplay';
+import { fixedKeptOnMerge } from '@/lib/displayCategories';
 import {
   NOVA_CATEGORY_LABEL,
   NOVA_GENDER_LABEL,
@@ -640,6 +642,12 @@ export function RankingNovaPage() {
                         {e.app_duplicate && <>{' '}<span className="ml-2 text-[11px] text-amber-300/90">duplicado</span></>}
                         {!e.season_active && <span className="ml-2 text-[11px] text-amber-300/90">inactivo</span>}
                       </div>
+                      {/* En el celular no hay columna Categoría: el rótulo va bajo el nombre. */}
+                      {!sm && entryCategoryText(e, NOVA_CATEGORY_LABEL) && (
+                        <div className="text-[11px] text-white/75">
+                          <CategoryCell e={e} isAge={isAge} />
+                        </div>
+                      )}
                       {(() => {
                         const notes = [
                           isAge && bracket ? NOVA_GENDER_LABEL[e.gender] : null,
@@ -719,10 +727,7 @@ export function RankingNovaPage() {
                       </RankingNovaOvrCell>
                     </td>
                     <td className="td text-white/75 hidden sm:table-cell">
-                      {e.category ? (NOVA_CATEGORY_LABEL[e.category] ?? e.category_label ?? e.category) : (
-                        <span className="text-white/40">{isAge && !e.has_open ? 'Sin open' : '—'}</span>
-                      )}
-                      {e.category_is_manual && <ManualTag what="Categoría" />}
+                      <CategoryCell e={e} isAge={isAge} />
                     </td>
                     <td className="td hidden md:table-cell"><Circuits list={e.circuits} /></td>
                     <td className="td text-center hidden md:table-cell"><VerificationBadge status={e.status} /></td>
@@ -1052,6 +1057,36 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
   );
 }
 
+/** 166: las categorías que se muestran las eligió el admin (no cambian solas). */
+const FIXED_TITLE = 'Categorías que se muestran elegidas a mano: no cambian aunque cambien su OVR o sus circuitos.';
+function FixedTag() {
+  return (
+    <span
+      title={FIXED_TITLE}
+      className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[10px] font-semibold bg-amber-300/20 text-amber-200 align-middle whitespace-nowrap"
+    >
+      <span aria-hidden>FIJADA</span>
+      <span className="sr-only">{FIXED_TITLE}</span>
+    </span>
+  );
+}
+
+/**
+ * Columna Categoría: el rótulo como lo ve la app (sin cortar «Primera · Segunda»),
+ * FIJADA si lo eligió el admin y, si no, MANUAL si la categoría del ranking es a mano.
+ */
+function CategoryCell({ e, isAge }: { e: RankingNovaEntry; isAge: boolean }) {
+  const text = entryCategoryText(e, NOVA_CATEGORY_LABEL);
+  return (
+    <>
+      {text ? <span className="whitespace-nowrap">{text}</span> : (
+        <span className="text-white/40">{isAge && !e.has_open ? 'Sin open' : '—'}</span>
+      )}
+      {e.category_display_fixed ? <FixedTag /> : e.category_is_manual && <ManualTag what="Categoría" />}
+    </>
+  );
+}
+
 function CandidateCell({ side, onOpen }: { side: RankingNovaCandidate['a']; onOpen: (t: RankingNovaTarget) => void }) {
   const name = side.name || 'Jugador';
   return (
@@ -1063,7 +1098,8 @@ function CandidateCell({ side, onOpen }: { side: RankingNovaCandidate['a']; onOp
       </div>
       <div className="text-[11.5px] text-white/60 mt-0.5">
         OVR {formatOvr(side.ovr)}
-        {side.category_label ? ` · ${side.category_label}` : ''}
+        {candidateCategoryText(side) ? <> · <span className="whitespace-nowrap">{candidateCategoryText(side)}</span></> : ''}
+        {side.category_display_fixed && <FixedTag />}
         {side.circuits.length ? ` · ${side.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ')}` : ''}
       </div>
       {side.ranking_names.length > 0 && (
@@ -1084,7 +1120,8 @@ function CandidateCell({ side, onOpen }: { side: RankingNovaCandidate['a']; onOp
 }
 
 function sideSummary(s: RankingNovaCandidate['a']): string {
-  return `OVR ${formatOvr(s.ovr)}${s.category_label ? ` · ${s.category_label}` : ''} · ${s.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ') || 'sin circuitos'}`;
+  const cat = candidateCategoryText(s);
+  return `OVR ${formatOvr(s.ovr)}${cat ? ` · ${cat}` : ''} · ${s.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ') || 'sin circuitos'}`;
 }
 
 const playerName = (s: { name: string | null }) => s.name || 'Jugador';
@@ -1115,6 +1152,14 @@ function FinalOvrLine({ c, keep, className = '' }: { c: RankingNovaCandidate; ke
       )}
     </div>
   );
+}
+
+/** 166: «Se quedan las categorías fijadas de X (Primera)», con la regla de la base. */
+function FixedKeptLine({ c, keep, className = '' }: { c: RankingNovaCandidate; keep: MergeKeep; className?: string }) {
+  const { stays, goes } = stayAndGo(c, keep);
+  const text = fixedKeptOnMerge(stays, goes);
+  if (!text) return null;
+  return <div className={'text-[12px] text-white/80 ' + className}>{text}</div>;
 }
 
 function UndoDetails() {
@@ -1207,7 +1252,8 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
         >
           <p className="text-sm text-white/70">
             Las filas de los dos pasan a un solo jugador. Elige cuál se queda: su nombre y sus ajustes a mano
-            mandan, salvo el OVR; del otro solo se toma lo que le falte. El que queda sigue borrado o visible como estaba.
+            mandan, salvo el OVR y las categorías que se muestran (van con el OVR más alto); del otro solo se toma
+            lo que le falte. El que queda sigue borrado o visible como estaba.
           </p>
           <OvrRuleText />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="¿Cuál se queda?">
@@ -1227,7 +1273,7 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
               >
                 <div className="text-sm font-medium">{s.name || '—'}</div>
                 <div className="text-[11px] text-white/60 mt-0.5">
-                  {sideSummary(s)}{s.has_manual && <ManualTag what="Algún dato" />}
+                  {sideSummary(s)}{s.category_display_fixed && <FixedTag />}{s.has_manual && <ManualTag what="Algún dato" />}
                 </div>
                 {s.ranking_names.length > 0 && (
                   <div className="text-[11px] text-white/60">En los rankings: {s.ranking_names.join(' · ')}</div>
@@ -1236,6 +1282,7 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
                   <div className="mt-1.5">
                     <div className="text-[11px] text-nova-cyan">Se queda</div>
                     <FinalOvrLine c={candidate} keep={k} />
+                    <FixedKeptLine c={candidate} keep={k} />
                   </div>
                 )}
               </button>
@@ -1391,7 +1438,8 @@ function BatchMergeModal({
           <div className="space-y-4">
             <p className="text-sm text-white/70">
               Cada par se junta por separado: las filas de los dos pasan al jugador que queda. Por defecto queda el
-              de nombre más completo; cámbialo si hace falta. Del que se une solo se toma lo que le falte al que queda.
+              de nombre más completo; cámbialo si hace falta. Su nombre y sus ajustes a mano mandan, salvo el OVR y las
+              categorías que se muestran (van con el OVR más alto); del que se une solo se toma lo que le falte.
             </p>
             <OvrRuleText />
             <ol className="space-y-2" aria-label="Pares a juntar">
@@ -1422,7 +1470,10 @@ function BatchMergeModal({
                           Se va a saltar: {nameOf(skip.gone)} ya se une a {nameOf(skip.keeper)} en el par {skip.j + 1}.
                         </div>
                       ) : (
-                        <FinalOvrLine c={c} keep={keep} className="mt-0.5" />
+                        <>
+                          <FinalOvrLine c={c} keep={keep} className="mt-0.5" />
+                          <FixedKeptLine c={c} keep={keep} />
+                        </>
                       )}
                     </div>
                     <button

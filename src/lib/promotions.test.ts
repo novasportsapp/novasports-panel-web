@@ -40,14 +40,14 @@ assert.equal(promotionReviewText(null, 'QPT 2030'), null);
 assert.equal(circuitName('PADEL +'), 'Padel+');
 assert.equal(circuitName('PADEL+'), 'Padel+');
 assert.equal(circuitName('Otro circuito'), 'Otro circuito');
-assert.equal(promotionLine(P1), 'Padel+ · Segunda · temporada 2027 · OVR mínimo 74');
+assert.equal(promotionLine(P1), 'Padel+ · Segunda · temporada 2027 · da OVR 74');
 assert.equal(promotionLine({ ...P1, ovr: null }), 'Padel+ · Segunda · temporada 2027');
 // Task 6 (MPT): dos categorías en el circuito; Octava.
 assert.equal(
   promotionLine({ family_label: 'MPT', category: 'quinta', extra_category: 'sexta', season_year: 2027, counted: true, ovr: 45 }),
-  'MPT · Quinta y Sexta · temporada 2027 · OVR mínimo 45',
+  'MPT · Quinta y Sexta · temporada 2027 · da OVR 45',
 );
-assert.equal(promotionLine({ family_label: 'MPT', category: 'octava', season_year: 2027, counted: true, ovr: 1 }), 'MPT · Octava · temporada 2027 · OVR mínimo 1');
+assert.equal(promotionLine({ family_label: 'MPT', category: 'octava', season_year: 2027, counted: true, ovr: 1 }), 'MPT · Octava · temporada 2027 · da OVR 1');
 // Ronda 1: una causa por texto. El recálculo deja la fila derivada (season_status)
 // solo si el circuito está activo.
 assert.equal(promotionStatusLine({ ...P1, season_status: 'future' }), null);
