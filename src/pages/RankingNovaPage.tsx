@@ -32,6 +32,10 @@ import {
   type MergeBatchSummary, type MergeKeep, type MergePair, type MergePairResult,
 } from '@/lib/mergeBatch';
 import { TIE_RULE_TEXT } from '@/lib/rankingNovaTexts';
+import {
+  isTieGroupStart, tieBoard, tieControls, tieLabel, tieMoveBody, tieMovedAwayText, tieNowText, tieResetBody,
+  tieResetConfirmText, tieUndoBody, type TieDirection, type TieOrderBody,
+} from '@/lib/tieOrder';
 
 const PAGE_SIZE = 50;
 const DUP_PAGE_SIZE = 20;
@@ -419,6 +423,92 @@ export function RankingNovaPage() {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasNext = offset + PAGE_SIZE < total;
   const stale = query.isPlaceholderData;
+  /**
+   * 169: orden de los empatados. Tras mover, el foco vuelve a la misma flecha
+   * del jugador movido (o a otra suya si llegó al borde); si pasó a otra
+   * página, un aviso y el foco a la tabla. Un aviso para lector de pantalla
+   * dice su lugar nuevo.
+   */
+  type TieMoved = { key: string; dir: TieDirection; name: string; ovr: number; index: number; size: number; quiet?: boolean };
+  const [tieFocus, setTieFocus] = useState<TieMoved | null>(null);
+  const [tieStatus, setTieStatus] = useState('');
+  const tieRowKey = (e: RankingNovaEntry) => `${e.player_id}|${tieBoard(e)}`;
+  const tieGroupKey = (b: Pick<TieOrderBody, 'gender' | 'board' | 'ovr'>) => `${b.gender}|${b.board}|${b.ovr}`;
+  const tieOrder = useMutation({
+    mutationFn: (v: { body: TieOrderBody; name: string; kind: 'move' | 'reset' | 'undo'; row: RankingNovaEntry; dir?: TieDirection }) =>
+      rankingNovaApi.setTieOrder(v.body),
+    onSuccess: async (r, v) => {
+      const ovrText = formatOvr(v.body.ovr);
+      if (v.kind === 'reset') {
+        const undo = tieUndoBody(v.row, r);
+        const text = `Empate en ${ovrText}: volvió al orden automático`;
+        if (undo) {
+          toast.push('success', text, {
+            label: 'Deshacer',
+            onClick: () => {
+              if (tieOrder.isPending) return;
+              tieOrder.mutate({ body: undo, name: v.name, kind: 'undo', row: v.row });
+            },
+          });
+        } else toast.success(text);
+        setTieStatus(text);
+      } else if (v.kind === 'undo') {
+        toast.success(`Empate en ${ovrText}: volvió el orden que habías elegido`);
+      } else if (!r.changed) {
+        toast.push('success', `${v.name} ya está en ese lugar`);
+      }
+      await qc.invalidateQueries({ queryKey: ['ranking-nova'] });
+      if (v.kind === 'move' && v.dir && r.index != null) {
+        setTieStatus(tieNowText(v.name, v.body.ovr, r.index, r.size));
+        setTieFocus({ key: tieRowKey(v.row), dir: v.dir, name: v.name, ovr: v.body.ovr, index: r.index, size: r.size });
+      } else if (v.kind === 'reset') {
+        // Tras confirmar, el foco vuelve a una flecha de esa fila (o a la tabla), sin aviso extra.
+        setTieFocus({ key: tieRowKey(v.row), dir: 'up', name: v.name, ovr: v.body.ovr, index: 0, size: 0, quiet: true });
+      }
+    },
+    onError: (e) => {
+      toast.error(e);
+      qc.invalidateQueries({ queryKey: ['ranking-nova'] });
+    },
+  });
+  const tiePendingGroup = tieOrder.isPending && tieOrder.variables ? tieGroupKey(tieOrder.variables.body) : null;
+  useEffect(() => {
+    if (!tieFocus || tieOrder.isPending) return;
+    setTieFocus(null);
+    const row = document.querySelector(`[data-tie-row="${tieFocus.key}"]`);
+    if (!row) {
+      // Pasó a otra página: se avisa y el foco va a la tabla.
+      if (tieFocus.quiet) {
+        if (!document.querySelector('[role="dialog"]')) tableRef.current?.focus();
+        return;
+      }
+      toast.push('info', tieMovedAwayText(tieFocus.name, tieFocus.dir, tieFocus.ovr, tieFocus.index, tieFocus.size));
+      if (!document.querySelector('[role="dialog"]')) tableRef.current?.focus();
+      return;
+    }
+    if (document.querySelector('[role="dialog"]')) return;
+    const order: TieDirection[] = [tieFocus.dir, 'up', 'down', 'top', 'bottom'];
+    for (const d of order) {
+      const btn = row.querySelector<HTMLButtonElement>(`[data-tie-move="${d}"]:not([disabled])`);
+      if (btn) { btn.focus(); return; }
+    }
+    tableRef.current?.focus();
+  }, [tieFocus, tieOrder.isPending, query.data]);
+  const moveTie = (e: RankingNovaEntry, name: string, dir: TieDirection) => {
+    if (tieOrder.isPending) return;
+    tieOrder.mutate({ body: tieMoveBody(e, dir), name, kind: 'move', row: e, dir });
+  };
+  const resetTie = async (e: RankingNovaEntry, name: string, size: number) => {
+    if (tieOrder.isPending) return;
+    const ok = await confirm({
+      title: 'Volver al orden automático',
+      message: tieResetConfirmText(e.ovr, size),
+      confirmLabel: 'Volver al automático',
+    });
+    if (!ok) return;
+    tieOrder.mutate({ body: tieResetBody(e), name, kind: 'reset', row: e });
+  };
+
   const sm = useMinWidth(640);
   const md = useMinWidth(768);
   // Columnas visibles: Jugador, OVR y Editar siempre; #, Categoría y [Grupo de edad]
@@ -574,6 +664,8 @@ export function RankingNovaPage() {
       </p>
 
       {/* Tabla */}
+      {/* 169: lugar nuevo del jugador movido, para lector de pantalla. */}
+      <div role="status" aria-live="polite" className="sr-only">{tieStatus}</div>
       <div
         ref={tableRef}
         tabIndex={-1}
@@ -688,6 +780,54 @@ export function RankingNovaPage() {
                               </div>
                             )}
                           </>
+                        );
+                      })()}
+                      {(() => {
+                        const t = tieControls(e);
+                        if (!t) return null;
+                        const busy = tiePendingGroup === tieGroupKey({ gender: e.gender, board: tieBoard(e), ovr: e.ovr as number });
+                        const start = isTieGroupStart(e, entries.slice(0, i));
+                        const ovrText = formatOvr(e.ovr);
+                        // Al menos 28 px; deshabilitado se ve tenue y con borde punteado.
+                        const btn = 'inline-flex min-h-7 min-w-7 items-center justify-center rounded border border-white/15 px-1.5 text-[12px] leading-none text-white/80 '
+                          + 'hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-40 disabled:hover:bg-transparent '
+                          + (busy ? 'opacity-50 cursor-wait' : '');
+                        const pending = tieOrder.isPending || undefined;
+                        const moveBtn = (dir: TieDirection, label: string, text: string, enabled: boolean, title: string) => (
+                          <button
+                            type="button"
+                            className={btn}
+                            data-tie-move={dir}
+                            aria-label={`${label} a ${name} dentro del empate en ${ovrText}`}
+                            title={title}
+                            disabled={!enabled}
+                            aria-disabled={pending}
+                            onClick={() => moveTie(e, name, dir)}
+                          >{text}</button>
+                        );
+                        return (
+                          <div
+                            className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-white/60"
+                            data-tie-row={tieRowKey(e)}
+                            aria-busy={busy || undefined}
+                          >
+                            <span>{tieLabel(e.ovr, t)}</span>
+                            {t.manual && start && <ManualTag what="Orden del empate" />}
+                            {t.showEnds && moveBtn('top', 'Llevar al inicio', 'Al inicio', t.canUp, 'Al inicio del empate')}
+                            {moveBtn('up', 'Subir', '↑', t.canUp, 'Subir dentro del empate')}
+                            {moveBtn('down', 'Bajar', '↓', t.canDown, 'Bajar dentro del empate')}
+                            {t.showEnds && moveBtn('bottom', 'Llevar al final', 'Al final', t.canDown, 'Al final del empate')}
+                            {t.manual && start && (
+                              <button
+                                type="button"
+                                className="min-h-7 underline hover:text-white aria-disabled:opacity-50 aria-disabled:cursor-wait"
+                                aria-disabled={pending}
+                                onClick={() => void resetTie(e, name, t.size)}
+                              >
+                                Volver al orden automático
+                              </button>
+                            )}
+                          </div>
                         );
                       })()}
                     </td>

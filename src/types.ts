@@ -656,6 +656,8 @@ export type RankingNovaGender = 'male' | 'female';
 
 export type RankingNovaEntry = {
   player_id: string;
+  /** 169: lugar dentro del grupo con el mismo OVR (1..size); manual = orden elegido en el panel. null sin empate. */
+  tie?: { index: number; size: number; manual: boolean } | null;
   /** null si está oculto: no ocupa puesto. */
   position: number | null;
   display_name: string | null;

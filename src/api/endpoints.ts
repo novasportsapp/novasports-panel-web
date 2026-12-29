@@ -1,5 +1,6 @@
 import { apiRequest } from './client';
 import type { MergeAppOvr, MergeBatchResponse, MergePair } from '@/lib/mergeBatch';
+import type { TieOrderBody, TieOrderResult } from '@/lib/tieOrder';
 import type {
   OvrChangePreview, OvrChangeSendResult,
   Admin, Entry, LinkedEntry, Meta, RankingSummary, RankingEntryFormat, Session, RankingType,
@@ -437,6 +438,9 @@ export const rankingNovaApi = {
     apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/display-categories`, {
       method: 'PUT', body: { categories },
     }),
+  /** 169: orden de los empatados (mover uno, lista completa o [] = automático). */
+  setTieOrder: (body: TieOrderBody) =>
+    apiRequest<TieOrderResult>('/admin/ranking-nova/tie-order', { method: 'PUT', body }),
   setHidden: (id: string, hidden: boolean) =>
     apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}/hide`, {
       method: 'POST', body: { hidden },
