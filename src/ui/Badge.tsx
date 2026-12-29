@@ -53,9 +53,13 @@ const TYPE_STYLES: Record<RankingType, string> = {
   fip_promises: 'border-nova-violet/40 bg-nova-violet/15 text-[#d7a3f8]',
 };
 
-export function TypeBadge({ type, label }: { type: RankingType; label: string }) {
+/** 174: 'ranking_nova' = reclamo de una ficha del Ranking NOVA creada en el panel. */
+export function TypeBadge({ type, label }: { type: RankingType | 'ranking_nova'; label: string }) {
+  const style = type === 'ranking_nova'
+    ? 'border-emerald-400/40 bg-emerald-400/[.10] text-emerald-200'
+    : TYPE_STYLES[type] ?? 'border-white/15 bg-white/[.04] text-white/75';
   return (
-    <span className={`badge border ${TYPE_STYLES[type]}`}>{label}</span>
+    <span className={`badge border ${style}`}>{label}</span>
   );
 }
 

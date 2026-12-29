@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { rankingNovaApi } from '@/api/endpoints';
 import { Modal } from '@/ui/Modal';
@@ -197,6 +198,9 @@ export function RankingNovaPlayerModal({
   // I1: se quitó un ascenso pero el recálculo falló. Aviso fijo hasta recalcular.
   const [pendingRecalc, setPendingRecalc] = useState(false);
   const player = detail.data?.player;
+  // 174: ficha creada en el panel sin filas de torneo: su nombre y su OVR no se quitan.
+  // Ronda 1 (I4): con o sin filas (si las pierde, sin nombre ni OVR el recálculo la podría borrar).
+  const panelOnly = !!player?.created_in_panel;
   const rows = detail.data?.rows ?? [];
   const brackets = detail.data?.brackets ?? [];
   const notSame = detail.data?.not_same ?? [];
@@ -375,7 +379,7 @@ export function RankingNovaPlayerModal({
 
   const removeTarget: RemoveTarget = {
     id: player?.id ?? target?.id ?? '',
-    name: target?.name ?? '',
+    name: player?.display_name || target?.name || '',
     app: !!player?.app,
     // Fila visible de una cuenta repetida (lo sabe la tabla): al borrarla se mostrará la otra.
     sharedName: target?.sharedName,
@@ -582,10 +586,28 @@ export function RankingNovaPlayerModal({
               </div>
             )}
             </div>
-            <div>
-              {player.circuits.join(', ') || 'Sin circuitos en las temporadas que cuentan'}
-              {' · '}{player.entry_count === 1 ? '1 fila' : `${player.entry_count} filas`}
-            </div>
+            {player.created_in_panel && player.entry_count === 0 ? (
+              // 174: ficha creada en el panel, sin filas de torneo.
+              <div>Agregado desde el panel: todavía no tiene filas de torneo. Su OVR es el que pusiste.</div>
+            ) : (
+              <div>
+                {player.circuits.join(', ') || 'Sin circuitos en las temporadas que cuentan'}
+                {' · '}{player.entry_count === 1 ? '1 fila' : `${player.entry_count} filas`}
+                {player.created_in_panel && ' · agregado desde el panel: su OVR es el que pusiste y manda sobre el de los torneos'}
+              </div>
+            )}
+            {player.claim && (
+              <div className={player.claim.status === 'pending' ? 'text-amber-300/90' : 'text-emerald-300/90'}>
+                {player.claim.status === 'pending' ? (
+                  <>
+                    {`${player.claim.athlete_name || 'Una cuenta de la app'} pidió esta ficha.`}{' '}
+                    <Link to="/links?ranking=ranking_nova" className="underline hover:text-amber-200 py-1">
+                      Apruébala o recházala en Revisión de vínculos
+                    </Link>
+                  </>
+                ) : `Vinculado a la cuenta de ${player.claim.athlete_name || 'un jugador de la app'}.`}
+              </div>
+            )}
             {!player.season_active && (
               <div className="text-amber-300/90">
                 Inactivo: no aparece en las dos últimas temporadas, así que no sale en el ranking.
@@ -593,7 +615,8 @@ export function RankingNovaPlayerModal({
             )}
           </div>
 
-          {(!player.season_active || player.manual_active) && (
+          {/* 174: una ficha del panel siempre está activa (no se reactiva ni se quita). */}
+          {!player.created_in_panel && (!player.season_active || player.manual_active) && (
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
               {player.manual_active
                 ? <span className="text-white/70">Lo reactivaste a mano.</span>
@@ -901,10 +924,12 @@ export function RankingNovaPlayerModal({
             <button
               type="button"
               className="btn-ghost"
-              disabled={!player.has_manual && !anyAppFixed(player) && !clear.isPending}
+              disabled={(panelOnly || (!player.has_manual && !anyAppFixed(player))) && !clear.isPending}
               aria-disabled={busy}
-              onClick={() => { if (!busy) void askClear(); }}
-              title={player.has_manual || anyAppFixed(player) ? undefined : 'No tiene ajuste manual'}
+              onClick={() => { if (!busy && !panelOnly) void askClear(); }}
+              title={panelOnly
+                ? 'Se agregó desde el panel: su nombre y su OVR no se quitan (puedes cambiarlos)'
+                : player.has_manual || anyAppFixed(player) ? undefined : 'No tiene ajuste manual'}
             >
               {clear.isPending ? 'Quitando…' : 'Quitar ajuste manual'}
             </button>

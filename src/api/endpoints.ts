@@ -431,6 +431,11 @@ export const rankingNovaApi = {
     apiRequest<RankingNovaListResult>('/admin/ranking-nova', { query: filter as any }),
   player: (id: string) =>
     apiRequest<RankingNovaPlayerDetail>(`/admin/ranking-nova/players/${id}`),
+  /** 174: agregar un jugador (Nombre, Género, OVR). Va al Open de su rama. 409 = nombre repetido (error.data.player_id). */
+  create: (body: { name: string; gender: RankingNovaGender; ovr: number }) =>
+    apiRequest<{ player: RankingNovaPlayer; board: { group: 'open'; gender: RankingNovaGender } }>(
+      '/admin/ranking-nova/players', { method: 'POST', body },
+    ),
   update: (id: string, body: RankingNovaManualPatch) =>
     apiRequest<{ player: RankingNovaPlayer }>(`/admin/ranking-nova/players/${id}`, { method: 'PATCH', body }),
   /** 166: las categorías exactas que se muestran (1 o 2) o null = automática. */

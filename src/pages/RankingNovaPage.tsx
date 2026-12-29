@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   rankingNovaApi,
   RANKING_NOVA_AGE_BRACKETS,
@@ -24,6 +24,8 @@ import {
 } from './RankingNovaPlayerModal';
 import { RankingNovaConfigSection, signed, useRankingNovaRules } from './RankingNovaConfigSection';
 import { OvrChangeNoticesButton } from './OvrChangeNoticesButton';
+import { RankingNovaAddPlayerModal } from './RankingNovaAddPlayerModal';
+import { panelPlayersNote } from '@/lib/addPlayer';
 import { ManualTag, RankingNovaOvrCell, ovrContextLabel, ovrContextOf, ovrFromApp, ovrIsFixed } from './RankingNovaOvrCell';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 import {
@@ -152,7 +154,8 @@ function summaryText(s: RankingNovaRecalcSummary): string {
     s.age_rows != null ? `${s.age_rows} en Sub y Seniors` : null,
     s.inactive_players ? `${s.inactive_players} inactivos` : null,
   ].filter(Boolean);
-  return parts.length ? `Ranking NOVA actualizado: ${parts.join(', ')}` : 'Ranking NOVA actualizado';
+  const panel = panelPlayersNote(s.panel_players);
+  return parts.length ? `Ranking NOVA actualizado: ${parts.join(', ')}${panel}` : `Ranking NOVA actualizado${panel}`;
 }
 
 /** Si la página quedó vacía (ocultaste o juntaste al último), vuelve a la anterior. */
@@ -184,6 +187,18 @@ export function RankingNovaPage() {
   const [inactive, setInactive] = useState(false);
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<RankingNovaTarget | null>(null);
+  // 174: «Agregar jugador».
+  const [adding, setAdding] = useState(false);
+  // 174: /ranking-nova?player=<id> (desde Revisión de vínculos) abre su detalle.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const id = searchParams.get('player');
+    if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return;
+    setEditing({ id: id.toLowerCase(), name: 'Jugador' });
+    const next = new URLSearchParams(searchParams);
+    next.delete('player');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -534,6 +549,15 @@ export function RankingNovaPage() {
     setOffset(0);
   };
 
+  // 174: el jugador recién agregado se ve en su tablero (Open de su rama), buscado por su nombre.
+  const showAdded = (name: string, g: RankingNovaGender) => {
+    setAdding(false);
+    changeTab(g);
+    setIncludeHidden(false);
+    setInactive(false);
+    setQ(name);
+  };
+
   // Con "Todas" las categorías de edad, un subtítulo cada vez que cambia la categoría o la rama.
   const groupTitle = (e: RankingNovaEntry, prev: RankingNovaEntry | undefined) => {
     // Mientras llegan los datos nuevos, los subtítulos de la pestaña anterior confundirían.
@@ -564,6 +588,9 @@ export function RankingNovaPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
+          <button type="button" className="btn shrink-0 min-h-[44px]" onClick={() => setAdding(true)}>
+            Agregar jugador
+          </button>
           <OvrChangeNoticesButton />
           <button
             className="btn-primary shrink-0"
@@ -747,6 +774,7 @@ export function RankingNovaPage() {
                           isAge && !sm && e.best_position != null
                             ? `${e.best_position}.º en su circuito${e.bracket_season === 'previous' ? ' · temp. anterior' : ''}`
                             : null,
+                          e.created_in_panel ? 'agregado desde el panel' : null,
                           e.gender_is_manual ? 'rama puesta a mano' : null,
                           e.manual_active ? 'reactivado a mano' : null,
                           e.linked_in_app && e.status !== 'verified' ? 'vinculado en la app, sin verificar' : null,
@@ -761,6 +789,12 @@ export function RankingNovaPage() {
                         return (
                           <>
                             {notes.length ? <div className="text-[11px] text-white/60">{notes.join(' · ')}</div> : null}
+                            {e.claim?.status === 'pending' && (
+                              <div className="text-[11px] text-amber-300 mt-0.5">
+                                {e.claim.athlete_name ? `${e.claim.athlete_name} pidió esta ficha desde la app.` : 'Una cuenta de la app pidió esta ficha.'}{' '}
+                                <Link to="/links" className="underline hover:text-amber-200 py-1">Revisar en Revisión de vínculos</Link>
+                              </div>
+                            )}
                             {e.app_duplicate && (
                               <div className="text-[11px] text-amber-300 mt-0.5">
                                 Duplicado: no tiene puesto mientras no se junten.
@@ -944,6 +978,12 @@ export function RankingNovaPage() {
 
       <RankingNovaConfigSection />
 
+      <RankingNovaAddPlayerModal
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdded={(p, g) => showAdded(p.display_name || '', g)}
+        onOpenExisting={(id, name) => { setAdding(false); setEditing({ id, name }); }}
+      />
       <RankingNovaPlayerModal
         target={editing}
         onClose={() => setEditing(null)}

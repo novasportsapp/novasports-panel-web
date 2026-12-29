@@ -152,9 +152,13 @@ export type Entry = {
 };
 
 export type LinkedEntry = Entry & {
+  /** 174: reclamo de una ficha del Ranking NOVA creada en el panel (id rn-<ficha>, ranking_id null). */
+  ranking_nova_player_id?: string | null;
+  /** 174: el OVR de esa ficha (entra a la cuenta solo si es mayor). */
+  ranking_nova_ovr?: number | null;
   ranking_display_name: string;
   ranking_gender_label?: string | null;
-  ranking_type: RankingType;
+  ranking_type: RankingType | 'ranking_nova';
   ranking_type_label: string;
   status?: LinkStatus;
   pending?: boolean;
@@ -654,8 +658,20 @@ export type PartnerBenefit = {
 export type RankingNovaGroup = 'open' | 'sub' | 'seniors';
 export type RankingNovaGender = 'male' | 'female';
 
+/** 174: vínculo directo de una ficha creada en el panel (pedido desde la app o aprobado). */
+export type RankingNovaClaim = {
+  status: 'pending' | 'verified';
+  athlete_id: string;
+  athlete_name: string | null;
+  linked_at: string | null;
+};
+
 export type RankingNovaEntry = {
   player_id: string;
+  /** 174: la ficha se agregó desde el panel (Nombre, Género, OVR). */
+  created_in_panel?: boolean;
+  /** 174: su vínculo directo con una cuenta, o null. */
+  claim?: RankingNovaClaim | null;
   /** 169: lugar dentro del grupo con el mismo OVR (1..size); manual = orden elegido en el panel. null sin empate. */
   tie?: { index: number; size: number; manual: boolean } | null;
   /** null si está oculto: no ocupa puesto. */
@@ -767,6 +783,9 @@ export type RankingNovaListResult = {
 
 export type RankingNovaPlayer = {
   id: string;
+  /** 174: la ficha se agregó desde el panel. */
+  created_in_panel?: boolean;
+  claim?: RankingNovaClaim | null;
   display_name: string | null;
   auto_display_name: string | null;
   gender: RankingNovaGender;
@@ -969,4 +988,6 @@ export type RankingNovaRecalcSummary = Partial<{
   created_players: number;
   removed_players: number;
   duration_ms: number;
+  /** 174: fichas del panel sin filas (no entran en los totales). */
+  panel_players: number;
 }>;

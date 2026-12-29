@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { linksApi, rankingsApi, type LinksFilter } from '@/api/endpoints';
 import { useMeta } from '@/hooks/useMeta';
@@ -13,6 +13,7 @@ import { SkeletonRows } from '@/ui/Skeleton';
 import { EmptyState } from '@/ui/EmptyState';
 import type { LinkedEntry } from '@/types';
 import { formatOvr } from '@/lib/formatOvr';
+import { manualLinkConfirmText } from '@/lib/addPlayer';
 
 type Tab = 'pending' | 'confirmed' | 'all';
 
@@ -26,7 +27,9 @@ export function LinksPage() {
   const meta = useMeta();
   const positionLabel = meta.data?.entry_columns?.find((c) => c.key === 'ranking_position')?.label;
   const [tab, setTab] = useState<Tab>('pending');
-  const [rankingId, setRankingId] = useState('');
+  // 174: ?ranking=ranking_nova abre la cola con solo los pedidos de fichas del panel.
+  const [searchParams] = useSearchParams();
+  const [rankingId, setRankingId] = useState(() => searchParams.get('ranking') === 'ranking_nova' ? 'ranking_nova' : '');
   const [photoEntry, setPhotoEntry] = useState<{ id: string; name: string } | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
@@ -70,7 +73,14 @@ export function LinksPage() {
   const askApprove = async (l: LinkedEntry) => {
     const ok = await confirm({
       title: 'Aprobar vínculo',
-      message: `Se confirmará la identidad de "${l.matched_athlete?.full_name || l.player_name}". El OVR de este ranking se aplica al confirmar.`,
+      // 174: en una ficha del panel el OVR entra solo si es mayor que el de la app.
+      message: l.ranking_type === 'ranking_nova'
+        ? manualLinkConfirmText({
+            player_name: l.player_name,
+            ranking_nova_ovr: l.ranking_nova_ovr ?? null,
+            athlete_name: l.matched_athlete?.full_name ?? null,
+          })
+        : `Se confirmará la identidad de "${l.matched_athlete?.full_name || l.player_name}". El OVR de este ranking se aplica al confirmar.`,
       confirmLabel: 'Aprobar',
     });
     if (ok) approve.mutate(l.id);
@@ -119,6 +129,7 @@ export function LinksPage() {
             onChange={(e) => setRankingId(e.target.value)}
           >
             <option value="">Todos los rankings</option>
+            <option value="ranking_nova">Ranking NOVA (agregados desde el panel)</option>
             {rankings.data?.rankings.map(r => (
               <option key={r.id} value={r.id}>{r.display_name}</option>
             ))}
@@ -193,14 +204,33 @@ export function LinksPage() {
                     ) : <span className="text-white/40">—</span>}
                   </td>
                   <td className="td">
-                    <div>{l.player_name}</div>
-                    {l.country && <div className="text-[11px] text-white/50">{l.country}</div>}
+                    {l.ranking_type === 'ranking_nova' && l.ranking_nova_player_id ? (
+                      <>
+                        <Link
+                          to={`/ranking-nova?player=${l.ranking_nova_player_id}`}
+                          className="underline decoration-white/30 hover:text-white transition-colors [overflow-wrap:anywhere]"
+                        >
+                          {l.player_name}
+                        </Link>
+                        <div className="text-[11px] text-white/60">
+                          {[l.display_label, 'agregado desde el panel'].filter(Boolean).join(' · ')}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>{l.player_name}</div>
+                        {l.country && <div className="text-[11px] text-white/50">{l.country}</div>}
+                      </>
+                    )}
                   </td>
                   <td className="td">
                     <div className="flex flex-col gap-1">
-                      <Link to={`/rankings/${l.ranking_id}`} className="hover:text-white transition-colors">
-                        {l.ranking_display_name}
-                      </Link>
+                      {/* 174: en un reclamo de ficha del panel basta la insignia (el nombre ya lleva a la ficha). */}
+                      {l.ranking_type !== 'ranking_nova' && (
+                        <Link to={`/rankings/${l.ranking_id}`} className="hover:text-white transition-colors">
+                          {l.ranking_display_name}
+                        </Link>
+                      )}
                       {l.ranking_gender_label && (
                         <div className="text-[11px] text-white/50">{l.ranking_gender_label}</div>
                       )}
