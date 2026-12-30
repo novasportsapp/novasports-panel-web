@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { TWO_APP_ACCOUNTS_TEXT, claimRequestText } from '@/lib/verification';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { rankingNovaApi } from '@/api/endpoints';
@@ -596,13 +597,26 @@ export function RankingNovaPlayerModal({
                 {player.created_in_panel && ' · agregado desde el panel: su OVR es el que pusiste y manda sobre el de los torneos'}
               </div>
             )}
-            {player.claim && (
+            {player.created_from_app && (
+              // 176: ficha automática de la cuenta.
+              <div className="text-white/70">
+                Entró solo desde la app al terminar su registro: su OVR, nombre y rama siguen a su cuenta. Si es la misma
+                persona que otra ficha, júntalas: la cuenta queda pedida en la otra y se juntan cuando apruebes el
+                pedido en Revisión de vínculos.
+                {player.unverified && (
+                  <div className="text-amber-200/90 mt-1">
+                    Sin verificar: se verifica cuando un coach lo evalúa o tiene una fila de torneo verificada.
+                  </div>
+                )}
+              </div>
+            )}
+            {player.claim && !player.created_from_app && (
               <div className={player.claim.status === 'pending' ? 'text-amber-300/90' : 'text-emerald-300/90'}>
                 {player.claim.status === 'pending' ? (
                   <>
-                    {`${player.claim.athlete_name || 'Una cuenta de la app'} pidió esta ficha.`}{' '}
+                    {claimRequestText(player.claim)}{' '}
                     <Link to="/links?ranking=ranking_nova" className="underline hover:text-amber-200 py-1">
-                      Apruébala o recházala en Revisión de vínculos
+                      Apruébalo o recházalo en Revisión de vínculos
                     </Link>
                   </>
                 ) : `Vinculado a la cuenta de ${player.claim.athlete_name || 'un jugador de la app'}.`}
@@ -616,7 +630,7 @@ export function RankingNovaPlayerModal({
           </div>
 
           {/* 174: una ficha del panel siempre está activa (no se reactiva ni se quita). */}
-          {!player.created_in_panel && (!player.season_active || player.manual_active) && (
+          {!player.created_in_panel && !player.created_from_app && (!player.season_active || player.manual_active) && (
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
               {player.manual_active
                 ? <span className="text-white/70">Lo reactivaste a mano.</span>
@@ -1112,6 +1126,7 @@ function MergeWithOther({
     setFocusTo(null);
   }, [focusTo, open, picked]);
 
+  const qc = useQueryClient();
   const results = useQuery({
     queryKey: ['ranking-nova-search', term, player.gender, player.id],
     queryFn: () => rankingNovaApi.search(term, { gender: player.gender, exclude: player.id }),
@@ -1125,11 +1140,19 @@ function MergeWithOther({
       return keepThis ? rankingNovaApi.merge(other.id, player.id) : rankingNovaApi.merge(player.id, other.id);
     },
     onSuccess: (r) => {
-      toast.success('Jugadores juntados');
       setPicked(null);
       setQ('');
       setOpen(false);
       setFocusTo('opener');
+      // 176 ronda 1 (I3): con una ficha que entró desde la app no se juntan todavía.
+      if (r.status === 'claim_pending') {
+        qc.invalidateQueries({ queryKey: ['links-self'] });
+        qc.invalidateQueries({ queryKey: ['ranking-nova-player'] });
+        qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
+        toast.success('Quedó pendiente: apruébalo en «Revisión de vínculos» y ahí se juntan.');
+        return;
+      }
+      toast.success('Jugadores juntados');
       onMerged(r.player_id);
     },
     onError: (e) => toast.error(e),
@@ -1144,6 +1167,32 @@ function MergeWithOther({
     const otherSide = { name: picked.name, ovr: picked.ovr, circuits: picked.circuits, names: picked.ranking_names };
     const stays = keepThis ? thisSide : otherSide;
     const goes = keepThis ? otherSide : thisSide;
+    // 176 ronda 2: dos fichas de la app son dos cuentas distintas: no se juntan.
+    // (No se llega acá: «Elegir» no se ofrece en ese caso; por las dudas, no se manda.)
+    if (player.created_from_app && picked.created_from_app) return;
+    // 176 ronda 1 (I3): con una ficha que entró desde la app, juntar deja el pedido en Revisión de vínculos.
+    if (player.created_from_app !== picked.created_from_app && (player.created_from_app || picked.created_from_app)) {
+      const app = player.created_from_app ? thisSide : otherSide;
+      const rest = player.created_from_app ? otherSide : thisSide;
+      const okApp = await ask({
+        title: 'Juntar con la ficha que entró desde la app',
+        message: (
+          <div className="space-y-2">
+            <p>
+              <strong className="[overflow-wrap:anywhere]">{app.name}</strong> entró solo desde la app. Todavía no se juntan:
+              su cuenta queda pedida en <strong className="[overflow-wrap:anywhere]">{rest.name}</strong> y el pedido va a
+              Revisión de vínculos. Cuando lo apruebes, se juntan y queda {rest.name}.
+            </p>
+            <p className="text-white/60">Juntar nunca verifica a nadie: revisa allí la foto de la cuenta antes de aprobar.</p>
+          </div>
+        ),
+        confirmLabel: 'Mandar a Revisión de vínculos',
+      });
+      if (!okApp) return;
+      sending.current = true;
+      merge.mutate();
+      return;
+    }
     const ok = await ask({
       title: 'Juntar jugadores',
       message: (
@@ -1236,24 +1285,33 @@ function MergeWithOther({
           {results.data.players.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-2 text-[12.5px]">
               <div className="min-w-0">
-                <div className="truncate">
+                {/* Ronda 2: el nombre entero (sin «…») y su origen en otra línea. */}
+                <div className="[overflow-wrap:anywhere]">
                   {p.name || '—'}{' '}
                   <span className="text-white/60">· OVR {formatOvr(p.ovr)}{p.category_label ? ` · ${p.category_label}` : ''}</span>
+                </div>
+                <div className={'text-[11px] ' + (p.created_from_app ? 'text-nova-cyan' : 'text-white/60')}>
+                  {p.created_from_app ? 'Entró desde la app' : p.created_in_panel ? 'Creado en el panel' : 'De torneos'}
                 </div>
                 {/* «borrado» al principio y sin recortar: se ve aunque el nombre sea largo. */}
                 <div className="flex min-w-0 text-[11px] text-white/60">
                   {p.hidden && <span className="shrink-0 text-amber-300/90">borrado&nbsp;·&nbsp;</span>}
-                  <span className="truncate">{p.ranking_names.join(' · ')}{!p.season_active ? ' · inactivo' : ''}</span>
+                  <span className="[overflow-wrap:anywhere]">{p.ranking_names.join(' · ')}{!p.season_active ? ' · inactivo' : ''}</span>
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-ghost !py-1 !px-2 shrink-0"
-                aria-label={`Elegir a ${p.name || 'este jugador'} para juntar`}
-                onClick={() => { setPicked(p); setKeepThis(true); setFocusTo('choice'); }}
-              >
-                Elegir
-              </button>
+              {/* Ronda 3: dos fichas de la app no se juntan; el motivo se ve antes de tocar. */}
+              {player.created_from_app && p.created_from_app ? (
+                <span className="text-[11px] text-amber-200/90 max-w-[11rem] shrink-0">{TWO_APP_ACCOUNTS_TEXT}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-ghost !py-1 !px-2 shrink-0"
+                  aria-label={`Elegir a ${p.name || 'este jugador'} para juntar`}
+                  onClick={() => { setPicked(p); setKeepThis(true); setFocusTo('choice'); }}
+                >
+                  Elegir
+                </button>
+              )}
             </li>
           ))}
         </ul>

@@ -3,7 +3,8 @@
  * y el envío de varios pares en tandas, con el resumen por par.
  */
 
-export type MergeSide = { id: string; name: string | null; ovr: number | null };
+/** `from_app` (176): la ficha la creó la app sola al registrarse; nunca manda sobre una de torneos o del panel. */
+export type MergeSide = { id: string; name: string | null; ovr: number | null; from_app?: boolean };
 export type MergeCandidateLike = { a: MergeSide; b: MergeSide };
 export type MergeKeep = 'a' | 'b';
 
@@ -47,10 +48,14 @@ export function nameWords(name: string | null | undefined): number {
 }
 
 /**
- * Cuál queda por defecto: el de nombre más completo (más palabras); si empatan,
- * el de OVR más alto; si también empatan, `a`.
+ * Cuál queda por defecto: si solo una entró desde la app, queda la otra (la de
+ * torneos o del panel manda); si no, el de nombre más completo (más palabras);
+ * si empatan, el de OVR más alto; si también empatan, `a`.
  */
 export function defaultKeep(c: MergeCandidateLike): MergeKeep {
+  const appA = c.a.from_app === true;
+  const appB = c.b.from_app === true;
+  if (appA !== appB) return appA ? 'b' : 'a';
   const wa = nameWords(c.a.name);
   const wb = nameWords(c.b.name);
   if (wa !== wb) return wa > wb ? 'a' : 'b';

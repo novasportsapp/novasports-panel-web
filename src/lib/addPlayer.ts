@@ -62,11 +62,24 @@ export function nextGender(current: '' | RankingNovaGender, key: string): Rankin
 }
 
 /** Confirmación de aprobar el reclamo de una ficha del Ranking NOVA creada en el panel. */
-export function manualLinkConfirmText(l: { player_name: string; ranking_nova_ovr: number | null; athlete_name: string | null }): string {
+export function manualLinkConfirmText(l: {
+  player_name: string;
+  ranking_nova_ovr: number | null;
+  athlete_name: string | null;
+  /** 176 ronda 1. */
+  origin?: 'panel' | 'torneos';
+  requested_from?: 'app' | 'merge';
+}): string {
   const ovr = l.ranking_nova_ovr;
   const who = l.athlete_name ? `la cuenta de ${l.athlete_name}` : 'la cuenta que la pidió';
-  if (ovr == null) return `Se vinculará «${l.player_name}» (Ranking NOVA) a ${who}.`;
-  return `Se vinculará «${l.player_name}» (Ranking NOVA, OVR ${ovr}) a ${who}. Si su OVR en la app es menor, sube a ${ovr}; si es mayor, se queda.`;
+  if (l.origin === 'torneos') {
+    const base = `Se vinculará «${l.player_name}» (Ranking NOVA, de torneos) a ${who} y se juntará con la ficha con la que entró desde la app.`;
+    return l.requested_from === 'merge' ? `${base} La cuenta no lo pidió: lo pediste al juntar; revisa su foto antes de aprobar.` : base;
+  }
+  // Ronda 2: también en fichas del panel, si el pedido nació al juntar se avisa.
+  const aviso = l.requested_from === 'merge' ? ' La cuenta no lo pidió: lo pediste al juntar; revisa su foto antes de aprobar.' : '';
+  if (ovr == null) return `Se vinculará «${l.player_name}» (Ranking NOVA) a ${who}.${aviso}`;
+  return `Se vinculará «${l.player_name}» (Ranking NOVA, OVR ${ovr}) a ${who}. Si su OVR en la app es menor, sube a ${ovr}; si es mayor, se queda.${aviso}`;
 }
 
 /** Lo que agrega el aviso del recálculo: las fichas del panel no entran en sus totales. */

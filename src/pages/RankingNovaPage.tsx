@@ -26,6 +26,10 @@ import { RankingNovaConfigSection, signed, useRankingNovaRules } from './Ranking
 import { OvrChangeNoticesButton } from './OvrChangeNoticesButton';
 import { RankingNovaAddPlayerModal } from './RankingNovaAddPlayerModal';
 import { panelPlayersNote } from '@/lib/addPlayer';
+import {
+  TWO_APP_ACCOUNTS_TEXT, VERIFICATION_LEGEND_LINES, candidateOrigin, claimRequestText, isAppPair, isTwoAppPair, linkedPendingNote,
+  rowOriginNotes, verificationBadge,
+} from '@/lib/verification';
 import { ManualTag, RankingNovaOvrCell, ovrContextLabel, ovrContextOf, ovrFromApp, ovrIsFixed } from './RankingNovaOvrCell';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 import {
@@ -86,6 +90,11 @@ function useDebounced<T>(value: T, ms = 300): T {
 
 /** ✓ verde = un admin confirmó su cuenta en la app; guion gris = sin verificar. */
 function VerificationBadge({ status }: { status: RankingNovaEntry['status'] }) {
+  const b = verificationBadge(status);
+  // 176: «Sin verificar» con texto (entró solo desde la app).
+  if (b.kind === 'text') {
+    return <span className="badge border border-amber-400/40 bg-amber-400/[.10] text-amber-200 whitespace-nowrap">{b.label}</span>;
+  }
   return status === 'verified' ? (
     <span
       role="img"
@@ -96,7 +105,7 @@ function VerificationBadge({ status }: { status: RankingNovaEntry['status'] }) {
       <IconCheck size={12} />
     </span>
   ) : (
-    <span role="img" aria-label="Sin verificar" title="Sin verificar" className="text-white/35 font-mono">
+    <span role="img" aria-label={b.label} title={b.label} className="text-white/35 font-mono">
       –
     </span>
   );
@@ -587,13 +596,14 @@ export function RankingNovaPage() {
             <a href="#configuracion" className="text-nova-cyan hover:underline">Configuración</a>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 shrink-0">
-          <button type="button" className="btn shrink-0 min-h-[44px]" onClick={() => setAdding(true)}>
+        {/* Ronda 2: sin shrink-0, a 375 px los botones bajan de línea en vez de dar scroll horizontal. */}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn min-h-[44px]" onClick={() => setAdding(true)}>
             Agregar jugador
           </button>
           <OvrChangeNoticesButton />
           <button
-            className="btn-primary shrink-0"
+            className="btn-primary"
             aria-disabled={recalc.isPending}
             onClick={() => void askRecalc()}
           >
@@ -680,8 +690,12 @@ export function RankingNovaPage() {
 
       <p className="text-[12px] text-white/60">
         OVR en blanco = estimado · MANUAL = puesto por ti en el ranking · APP = tiene cuenta, es el OVR de su tarjeta
-        que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios) · ✓ = un admin
-        confirmó su cuenta en la app · – = sin verificar. «Mostrar borrados y duplicados» muestra también a los que borraste (con
+        que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios).
+        {VERIFICATION_LEGEND_LINES.map((line) => (
+          <Fragment key={line}><br />{line}.</Fragment>
+        ))}
+        <br />
+        «Mostrar borrados y duplicados» muestra también a los que borraste (con
         «Restaurar») y las filas duplicadas de una misma cuenta, que no tienen puesto.
         <br />
         {TIE_RULE_TEXT}
@@ -774,10 +788,9 @@ export function RankingNovaPage() {
                           isAge && !sm && e.best_position != null
                             ? `${e.best_position}.º en su circuito${e.bracket_season === 'previous' ? ' · temp. anterior' : ''}`
                             : null,
-                          e.created_in_panel ? 'agregado desde el panel' : null,
+                          ...rowOriginNotes(e),
                           e.gender_is_manual ? 'rama puesta a mano' : null,
                           e.manual_active ? 'reactivado a mano' : null,
-                          e.linked_in_app && e.status !== 'verified' ? 'vinculado en la app, sin verificar' : null,
                           ovrFromApp(e) && e.app_general_ovr != null && e.ovr != null && e.app_general_ovr !== e.ovr
                             ? `general ${formatOvr(e.app_general_ovr)}`
                             : null,
@@ -789,9 +802,19 @@ export function RankingNovaPage() {
                         return (
                           <>
                             {notes.length ? <div className="text-[11px] text-white/60">{notes.join(' · ')}</div> : null}
+                            {/* Ronda 1 (UX M6): en escritorio ya está la insignia de la columna ✓. */}
+                            {e.status === 'unverified' && (
+                              <div className="md:hidden text-[11px] text-amber-200/90">Sin verificar</div>
+                            )}
+                            {/* Ronda 1 (UX I3): falta que un admin apruebe el vínculo. */}
+                            {linkedPendingNote(e) && (
+                              <div className="text-[11px] text-amber-300 mt-0.5">
+                                <Link to="/links" className="underline hover:text-amber-200 py-1">{linkedPendingNote(e)}</Link>
+                              </div>
+                            )}
                             {e.claim?.status === 'pending' && (
                               <div className="text-[11px] text-amber-300 mt-0.5">
-                                {e.claim.athlete_name ? `${e.claim.athlete_name} pidió esta ficha desde la app.` : 'Una cuenta de la app pidió esta ficha.'}{' '}
+                                {claimRequestText(e.claim)}{' '}
                                 <Link to="/links" className="underline hover:text-amber-200 py-1">Revisar en Revisión de vínculos</Link>
                               </div>
                             )}
@@ -1068,10 +1091,12 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
       if (on) next.set(candidateKey(c), c); else next.delete(candidateKey(c));
       return next;
     });
-  const pageKeys = list.map(candidateKey);
+  // Ronda 1 (I3): los pares con una ficha que entró desde la app van de a uno (no se seleccionan).
+  const selectable = list.filter((c) => !isAppPair(c));
+  const pageKeys = selectable.map(candidateKey);
   const pageSelected = pageKeys.filter((k) => selected.has(k)).length;
-  const allPage = list.length > 0 && pageSelected === list.length;
-  const togglePage = (on: boolean) => setSelected(on ? new Map(list.map((c) => [candidateKey(c), c])) : new Map());
+  const allPage = selectable.length > 0 && pageSelected === selectable.length;
+  const togglePage = (on: boolean) => setSelected(on ? new Map(selectable.map((c) => [candidateKey(c), c])) : new Map());
   const n = selected.size;
   // La selección vale solo para la página y la rama que se ven: al cambiarlas se avisa que se quitó.
   const leavePage = (go: () => void) => {
@@ -1117,7 +1142,7 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
         {query.isSuccess && !stale && list.length === 0 && offset === 0 && (
           <div className="card"><EmptyState compact title="No hay posibles repetidos" hint="Todo en orden por ahora." /></div>
         )}
-        {list.length > 0 && (
+        {selectable.length > 0 && (
           <label className="inline-flex items-center gap-2 min-h-[44px] pl-3 pr-2 text-[13px] text-white/70 select-none cursor-pointer">
             <input
               type="checkbox"
@@ -1133,6 +1158,8 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
           const pending = notSame.isPending && notSame.variables?.a.id === c.a.id && notSame.variables?.b.id === c.b.id;
           const key = candidateKey(c);
           const isOn = selected.has(key);
+          const appPair = isAppPair(c);
+          const twoApp = isTwoAppPair(c);
           return (
             <div
               key={`${c.a.id}-${c.b.id}`}
@@ -1144,8 +1171,12 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
                     type="checkbox"
                     checked={isOn}
                     onChange={(e) => toggle(c, e.target.checked)}
-                    disabled={stale}
-                    aria-label={`Seleccionar el par ${c.a.name || 'Jugador'} y ${c.b.name || 'Jugador'}`}
+                    disabled={stale || appPair}
+                    aria-label={twoApp
+                      ? `${c.a.name || 'Jugador'} y ${c.b.name || 'Jugador'}: son dos cuentas distintas de la app, no se pueden juntar`
+                      : appPair
+                      ? `${c.a.name || 'Jugador'} y ${c.b.name || 'Jugador'}: una entró desde la app, se junta de a una`
+                      : `Seleccionar el par ${c.a.name || 'Jugador'} y ${c.b.name || 'Jugador'}`}
                   />
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 min-w-0">
@@ -1157,14 +1188,20 @@ function DuplicatesSection({ onOpenPlayer }: { onOpenPlayer: (t: RankingNovaTarg
                 <span className="text-[12px] text-white/60 tabular-nums">
                   {NOVA_GENDER_LABEL[c.gender]} · {Math.round(c.similarity * 100)} % parecido
                 </span>
-                <button
-                  className="btn-ghost !px-2 !py-1"
-                  aria-label={`Juntar a ${c.a.name} y ${c.b.name}`}
-                  onClick={() => setMerging(c)}
-                  disabled={pending}
-                >
-                  Juntar
-                </button>
+                {appPair && !twoApp && <span className="text-[12px] text-white/60">De a uno: entró desde la app</span>}
+                {/* Ronda 2: dos fichas de la app son dos cuentas: no se ofrece «Juntar». */}
+                {twoApp ? (
+                  <span className="text-[12px] text-amber-200/90 max-w-xs">{TWO_APP_ACCOUNTS_TEXT}</span>
+                ) : (
+                  <button
+                    className="btn-ghost !px-2 !py-1"
+                    aria-label={`Juntar a ${c.a.name} y ${c.b.name}`}
+                    onClick={() => setMerging(c)}
+                    disabled={pending}
+                  >
+                    Juntar
+                  </button>
+                )}
                 <button
                   className="btn-ghost !px-2 !py-1"
                   aria-label={`${c.a.name} y ${c.b.name} no son la misma persona`}
@@ -1271,25 +1308,29 @@ function CandidateCell({ side, onOpen }: { side: RankingNovaCandidate['a']; onOp
   const name = side.name || 'Jugador';
   return (
     <div className="min-w-0">
-      <div className="font-medium truncate">
+      {/* Ronda 1 (UX I1): el nombre entero, sin «…»; el origen va en su propia línea. */}
+      <div className="font-medium [overflow-wrap:anywhere]">
         {name}
         {side.has_manual && <ManualTag what="Algún dato" />}
-        {!side.season_active && <span className="ml-2 text-[11px] text-amber-300/90">inactivo</span>}
+      </div>
+      <div className={'text-[11.5px] mt-0.5 ' + (side.from_app ? 'text-nova-cyan' : 'text-white/60')}>
+        {candidateOrigin(side)}
+        {!side.season_active && <span className="text-amber-300/90"> · inactivo</span>}
       </div>
       <div className="text-[11.5px] text-white/60 mt-0.5">
         OVR {formatOvr(side.ovr)}
-        {candidateCategoryText(side) ? <> · <span className="whitespace-nowrap">{candidateCategoryText(side)}</span></> : ''}
+        {candidateCategoryText(side) ? <> · {candidateCategoryText(side)}</> : ''}
         {side.category_display_fixed && <FixedTag />}
         {side.circuits.length ? ` · ${side.circuits.map((c) => CIRCUIT_SHORT[c] ?? c).join(', ')}` : ''}
       </div>
       {side.ranking_names.length > 0 && (
-        <div className="text-[11.5px] text-white/60 truncate" title={side.ranking_names.join(' · ')}>
+        <div className="text-[11.5px] text-white/60 [overflow-wrap:anywhere]">
           En los rankings: {side.ranking_names.join(' · ')}
         </div>
       )}
       <button
         type="button"
-        className="text-[11.5px] text-nova-cyan hover:underline mt-0.5"
+        className="text-[11.5px] text-nova-cyan hover:underline mt-0.5 py-1"
         aria-label={`Ver las filas de ${name}`}
         onClick={() => onOpen({ id: side.id, name })}
       >
@@ -1374,8 +1415,14 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
   useEffect(() => { if (candidate) { setKeep(defaultKeep(candidate)); setAppFail(null); sending.current = false; } }, [candidate]);
   useEffect(() => { if (appFail) closeRef.current?.focus(); }, [appFail]);
 
+  // Ronda 1 (I3): con una ficha que entró desde la app no se elige cuál queda: queda la otra
+  // y la cuenta queda pedida en ella, pendiente de aprobar en «Revisión de vínculos».
+  const appSide = candidate && isAppPair(candidate) && !isTwoAppPair(candidate) ? (candidate.a.from_app ? candidate.a : candidate.b) : null;
+  const otherSide = candidate && appSide ? (appSide === candidate.a ? candidate.b : candidate.a) : null;
+
   const merge = useMutation({
     mutationFn: () => {
+      if (appSide && otherSide) return rankingNovaApi.merge(appSide.id, otherSide.id);
       const { source_id, target_id } = pairFor(candidate!, keep);
       return rankingNovaApi.merge(source_id, target_id);
     },
@@ -1384,6 +1431,12 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
       qc.invalidateQueries({ queryKey: ['ranking-nova'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player'] });
+      qc.invalidateQueries({ queryKey: ['links-self'] });
+      if (data?.status === 'claim_pending') {
+        toast.success(`Quedó pendiente: apruébalo en «Revisión de vínculos» y ahí se juntan ${playerName(appSide ?? { name: null })} y ${playerName(otherSide ?? { name: null })}.`);
+        onClose();
+        return;
+      }
       if (app?.status === 'failed' && candidate) {
         const { stays } = stayAndGo(candidate, keep);
         const name = playerName(stays);
@@ -1419,7 +1472,45 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
           </div>
         </div>
       )}
-      {candidate && !appFail && (
+      {candidate && !appFail && appSide && otherSide && (
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (sending.current || merge.isPending) return;
+            sending.current = true;
+            submitRef.current?.focus();
+            merge.mutate();
+          }}
+        >
+          <p className="text-sm text-white/80">
+            <strong className="font-medium [overflow-wrap:anywhere]">{playerName(appSide)}</strong> entró solo desde la app.
+            Todavía no se juntan: su cuenta queda pedida en{' '}
+            <strong className="font-medium [overflow-wrap:anywhere]">{playerName(otherSide)}</strong> y el pedido va a
+            «Revisión de vínculos». Cuando lo apruebes, se juntan y queda {playerName(otherSide)} con la cuenta verificada.
+          </p>
+          <p className="text-[12.5px] text-white/60">
+            Juntar nunca verifica a nadie: revisa allí la foto de la cuenta antes de aprobar. Si no son la misma persona,
+            cancela y márcalos como distintos.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {[appSide, otherSide].map((s) => (
+              <div key={s.id} className="rounded-md border border-line bg-night-800 px-3 py-2">
+                <div className="text-sm font-medium [overflow-wrap:anywhere]">{playerName(s)}</div>
+                <div className="text-[11px] text-white/60 mt-0.5">{sideSummary(s)}</div>
+                <div className={'text-[11px] ' + (s.from_app ? 'text-nova-cyan' : 'text-white/60')}>{candidateOrigin(s)}</div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" className="btn min-h-[44px]" onClick={onClose} disabled={merge.isPending}>Cancelar</button>
+            <button ref={submitRef} data-autofocus className="btn-primary min-h-[44px]" aria-disabled={merge.isPending}>
+              {merge.isPending ? 'Enviando…' : 'Mandar a «Revisión de vínculos»'}
+            </button>
+          </div>
+        </form>
+      )}
+      {candidate && !appFail && !appSide && (
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -1455,8 +1546,9 @@ function MergeModal({ candidate, onClose }: { candidate: RankingNovaCandidate | 
                 <div className="text-[11px] text-white/60 mt-0.5">
                   {sideSummary(s)}{s.category_display_fixed && <FixedTag />}{s.has_manual && <ManualTag what="Algún dato" />}
                 </div>
+                <div className="text-[11px] text-white/60">{candidateOrigin(s)}</div>
                 {s.ranking_names.length > 0 && (
-                  <div className="text-[11px] text-white/60">En los rankings: {s.ranking_names.join(' · ')}</div>
+                  <div className="text-[11px] text-white/60 [overflow-wrap:anywhere]">En los rankings: {s.ranking_names.join(' · ')}</div>
                 )}
                 {keep === k && (
                   <div className="mt-1.5">

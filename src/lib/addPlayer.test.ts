@@ -70,6 +70,16 @@ assert.equal(
   manualLinkConfirmText({ player_name: 'Ana Gómez', ranking_nova_ovr: null, athlete_name: null }),
   'Se vinculará «Ana Gómez» (Ranking NOVA) a la cuenta que la pidió.',
 );
+// 176 ronda 2: ficha del panel pedida al juntar: también avisa que la cuenta no lo pidió.
+assert.equal(
+  manualLinkConfirmText({ player_name: 'Ana Gómez', ranking_nova_ovr: 70, athlete_name: 'Ana Rivas', origin: 'panel', requested_from: 'merge' }),
+  'Se vinculará «Ana Gómez» (Ranking NOVA, OVR 70) a la cuenta de Ana Rivas. Si su OVR en la app es menor, sube a 70; si es mayor, se queda. La cuenta no lo pidió: lo pediste al juntar; revisa su foto antes de aprobar.',
+);
+// 176 ronda 1: ficha de torneos pedida al juntar con la que entró desde la app.
+assert.equal(
+  manualLinkConfirmText({ player_name: 'Ana Gomez', ranking_nova_ovr: 72, athlete_name: 'Ana Gómez Ruiz', origin: 'torneos', requested_from: 'merge' }),
+  'Se vinculará «Ana Gomez» (Ranking NOVA, de torneos) a la cuenta de Ana Gómez Ruiz y se juntará con la ficha con la que entró desde la app. La cuenta no lo pidió: lo pediste al juntar; revisa su foto antes de aprobar.',
+);
 
 // Ronda 1 (M11): aviso del recálculo con las fichas del panel.
 assert.equal(panelPlayersNote(0), '');

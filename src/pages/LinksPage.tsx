@@ -79,6 +79,8 @@ export function LinksPage() {
             player_name: l.player_name,
             ranking_nova_ovr: l.ranking_nova_ovr ?? null,
             athlete_name: l.matched_athlete?.full_name ?? null,
+            origin: l.ranking_nova_origin,
+            requested_from: l.requested_from,
           })
         : `Se confirmará la identidad de "${l.matched_athlete?.full_name || l.player_name}". El OVR de este ranking se aplica al confirmar.`,
       confirmLabel: 'Aprobar',
@@ -213,8 +215,15 @@ export function LinksPage() {
                           {l.player_name}
                         </Link>
                         <div className="text-[11px] text-white/60">
-                          {[l.display_label, 'agregado desde el panel'].filter(Boolean).join(' · ')}
+                          {[
+                            l.display_label,
+                            l.ranking_nova_origin === 'torneos' ? 'de torneos' : 'agregado desde el panel',
+                          ].filter(Boolean).join(' · ')}
                         </div>
+                        {/* 176 ronda 1: pedido que dejó «Juntar» con una ficha que entró desde la app. */}
+                        {l.requested_from === 'merge' && !l.admin_verified_at && (
+                          <div className="text-[11px] text-amber-300/90">Pedido al juntar en «Posibles repetidos»: la cuenta no lo pidió.</div>
+                        )}
                       </>
                     ) : (
                       <>

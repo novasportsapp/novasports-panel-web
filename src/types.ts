@@ -156,6 +156,10 @@ export type LinkedEntry = Entry & {
   ranking_nova_player_id?: string | null;
   /** 174: el OVR de esa ficha (entra a la cuenta solo si es mayor). */
   ranking_nova_ovr?: number | null;
+  /** 176 ronda 1: de dónde salió la ficha pedida. Falta en un backend viejo (= 'panel'). */
+  ranking_nova_origin?: 'panel' | 'torneos';
+  /** 176 ronda 1: 'merge' = lo pidió un admin al juntar en «Posibles repetidos»; 'app' = el jugador. */
+  requested_from?: 'app' | 'merge';
   ranking_display_name: string;
   ranking_gender_label?: string | null;
   ranking_type: RankingType | 'ranking_nova';
@@ -664,12 +668,16 @@ export type RankingNovaClaim = {
   athlete_id: string;
   athlete_name: string | null;
   linked_at: string | null;
+  /** 176 ronda 2: 'merge' = lo pidió un admin al juntar (la cuenta no lo pidió). Falta en un backend viejo. */
+  requested_from?: 'app' | 'merge';
 };
 
 export type RankingNovaEntry = {
   player_id: string;
   /** 174: la ficha se agregó desde el panel (Nombre, Género, OVR). */
   created_in_panel?: boolean;
+  /** 176: ficha automática de una cuenta que terminó el registro. */
+  created_from_app?: boolean;
   /** 174: su vínculo directo con una cuenta, o null. */
   claim?: RankingNovaClaim | null;
   /** 169: lugar dentro del grupo con el mismo OVR (1..size); manual = orden elegido en el panel. null sin empate. */
@@ -739,7 +747,8 @@ export type RankingNovaEntry = {
   /** false = solo aparece en temporadas anteriores a la anterior. */
   season_active: boolean;
   manual_active: boolean;
-  status: 'verified' | 'estimated';
+  /** 176: 'unverified' = entró solo desde la app y todavía no lo evaluó un coach ni tiene fila de torneo verificada. */
+  status: 'verified' | 'estimated' | 'unverified';
   linked_in_app: boolean;
   entry_count: number;
 };
@@ -785,6 +794,10 @@ export type RankingNovaPlayer = {
   id: string;
   /** 174: la ficha se agregó desde el panel. */
   created_in_panel?: boolean;
+  /** 176: ficha automática de una cuenta que terminó el registro. */
+  created_from_app?: boolean;
+  /** 176 ronda 1: la que entró desde la app y todavía no está verificada. */
+  unverified?: boolean;
   claim?: RankingNovaClaim | null;
   display_name: string | null;
   auto_display_name: string | null;
@@ -915,6 +928,10 @@ export type RankingNovaSearchPlayer = {
   hidden: boolean;
   season_active: boolean;
   entry_count: number;
+  /** 176 ronda 1: entró sola desde la app. Falta en un backend viejo. */
+  created_from_app?: boolean;
+  /** 176 ronda 3: la creó el admin en el panel (aunque ya sume filas de torneo). */
+  created_in_panel?: boolean;
 };
 
 export type RankingNovaCircuitConfig = {
@@ -961,6 +978,12 @@ export type RankingNovaCandidateSide = {
   category_display_fixed?: boolean;
   has_manual: boolean;
   season_active: boolean;
+  /** 176: la ficha la creó la app al registrarse. Falta en un backend viejo. */
+  from_app?: boolean;
+  /** 174: la ficha la creó el admin en el panel. Falta en un backend viejo. */
+  from_panel?: boolean;
+  /** 176 ronda 1: la que entró desde la app y todavía no está verificada. */
+  unverified?: boolean;
 };
 
 export type RankingNovaCandidate = {

@@ -36,7 +36,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       {children}
       <Modal open={state.open} onClose={() => close(false)} title={state.opts.title}>
         <div className="text-sm text-white/80 mb-4">{state.opts.message}</div>
-        <div className="flex justify-end gap-2">
+        {/* 176 ronda 2: a 375 px los botones van uno sobre otro (un texto largo no corta «Cancelar»). */}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button className="btn" onClick={() => close(false)}>
             {state.opts.cancelLabel || 'Cancelar'}
           </button>

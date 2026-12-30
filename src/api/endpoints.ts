@@ -470,7 +470,13 @@ export const rankingNovaApi = {
       `/admin/ranking-nova/players/${id}/promotions/${promotionId}`, { method: 'DELETE' },
     ),
   merge: (sourceId: string, targetId: string) =>
-    apiRequest<{ player_id: string; merged_from: string; app_ovr?: MergeAppOvr | null }>('/admin/ranking-nova/merge', {
+    apiRequest<{
+      player_id: string;
+      merged_from: string | null;
+      app_ovr?: MergeAppOvr | null;
+      /** 176 ronda 1: 'claim_pending' = con una ficha que entró desde la app no se juntan; queda el pedido en «Revisión de vínculos». */
+      status?: 'merged' | 'claim_pending';
+    }>('/admin/ranking-nova/merge', {
       method: 'POST', body: { source_id: sourceId, target_id: targetId },
     }),
   /** Juntar varios pares (1 a MERGE_BATCH_MAX = 10 por solicitud), en orden; cada par se junta por separado y vuelve con su estado. */

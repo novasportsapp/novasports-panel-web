@@ -27,6 +27,11 @@ assert.equal(defaultKeep({ a: side('a', 'Juan Pérez', null), b: side('b', 'Juan
 // empate total → a
 assert.equal(defaultKeep({ a: side('a', 'Juan Pérez', 70), b: side('b', 'Juan Perez', 70) }), 'a');
 assert.equal(defaultKeep({ a: side('a', null, null), b: side('b', null, null) }), 'a');
+// 176: la que entró desde la app nunca queda por defecto si la otra no entró desde la app
+assert.equal(defaultKeep({ a: { ...side('a', 'Juan Carlos Pérez', 80), from_app: true }, b: side('b', 'Juan Pérez', 40) }), 'b');
+assert.equal(defaultKeep({ a: side('a', 'Juan Pérez', 40), b: { ...side('b', 'Juan Carlos Pérez', 80), from_app: true } }), 'a');
+// las dos desde la app → reglas de siempre
+assert.equal(defaultKeep({ a: { ...side('a', 'Juan Pérez', 40), from_app: true }, b: { ...side('b', 'Juan Carlos Pérez', 80), from_app: true } }), 'b');
 
 // el par: el que se une (source) entra en el que queda (target)
 const c = { a: side('a', 'Ana', 50), b: side('b', 'Ana Lucía', 40) };
