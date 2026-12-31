@@ -580,7 +580,7 @@ function HeaderEdit({
   );
 }
 
-const NUMERIC_ENTRY_KEYS = new Set(['ranking_position', 'category_position']);
+const NUMERIC_ENTRY_KEYS = new Set(['ranking_position', 'category_position', 'ovr']);
 
 function columnsFor(
   columns: EntryColumn[] | undefined,
@@ -608,6 +608,11 @@ function entryCell(entry: Entry, key: string): ReactNode {
       );
     }
     return <code className="font-mono text-xs text-white/85">{String(value)}</code>;
+  }
+  if (key === 'ovr') {
+    // 180: OVR de PREMIER por puesto, con el estilo de la referencia OVR.
+    if (value == null) return '—';
+    return <span className="font-semibold text-nova-cyan">{String(value)}</span>;
   }
   if (value == null || value === '') return '—';
   return String(value);
@@ -903,7 +908,9 @@ function InlineEditRow({
   return (
     <tr className="bg-white/[.02]">
       {columns.map((col) => (
-        <td key={col.key} className="td">
+        <td key={col.key} className={'td' + (col.key === 'ovr' ? ' text-right tabular-nums' : '')}>
+          {/* 180: el OVR sale del puesto; no se edita (se ve el de antes de guardar). */}
+          {col.key === 'ovr' && entryCell(entry, 'ovr')}
           {col.key === 'unique_id' && (
             <input
               className="input !py-1 !px-2 w-32 font-mono text-xs uppercase"

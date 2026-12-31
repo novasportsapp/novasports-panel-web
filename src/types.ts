@@ -139,6 +139,8 @@ export type Entry = {
   country: string | null;
   ranking_position: number | null;
   category_position: number | null;
+  /** 180: OVR de la fila por su puesto. Solo PREMIER (tipo fip); en los demás, null o ausente. */
+  ovr?: number | null;
   national_category: string | null;
   national_category_label: string | null;
   display_label: string | null;
