@@ -31,7 +31,12 @@ function originLabel(origin: PillarSeedFieldState['origin']): string {
 }
 
 function ovrSourceLabel(source: string): string {
-  return source === 'self_assessment' ? 'provisional, por autoevaluación' : source;
+  if (source === 'self_assessment') return 'provisional, por autoevaluación';
+  if (source === 'admin') return 'puesto en el panel';
+  if (source === 'national') return 'ranking nacional';
+  if (source === 'country_open') return 'open del país';
+  if (source === 'fip') return 'FIP';
+  return source;
 }
 
 function sanitizeScoreInput(raw: string): string {
