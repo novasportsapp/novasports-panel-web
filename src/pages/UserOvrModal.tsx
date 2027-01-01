@@ -143,7 +143,7 @@ export function UserOvrModal({
       >
         <div className="text-xs text-white/60">
           {user?.card_ovr != null && (
-            <>En su tarjeta (y en la categoría de su edad del Ranking NOVA): <span className="text-white font-semibold">{formatOvr(user.card_ovr)}</span> · </>
+            <>En su tarjeta (y en {esOpen ? 'Hombres / Mujeres' : 'la categoría de su edad'} del Ranking NOVA): <span className="text-white font-semibold">{formatOvr(user.card_ovr)}</span> · </>
           )}
           OVR general: <span className="text-white">{formatOvr(user?.overall_rating)}</span>
           {user?.overall_rating_override != null && (
@@ -191,7 +191,7 @@ export function UserOvrModal({
                 titulo={esOpen ? 'Su categoría (= open)' : `Su categoría (${bracket})`}
                 ayuda={
                   bracket?.startsWith('SENIOR')
-                    ? 'No hay tableros senior cargados, así que este número solo existe si lo pones aquí.'
+                    ? 'No hay tableros senior cargados: este número solo existe si lo pones aquí o en Ranking NOVA.'
                     : 'Entre los de su edad. Sale de sus tableros juveniles, FIP Promises incluido.'
                 }
                 valor={estado.category}

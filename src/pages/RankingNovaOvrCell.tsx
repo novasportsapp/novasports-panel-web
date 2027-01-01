@@ -216,7 +216,7 @@ export function RankingNovaOvrCell({
   }
 
   const estimated = entry.ovr != null && !fromApp && !fromBefore && !entry.ovr_is_manual;
-  const tagged = fromApp || fromBefore || entry.ovr_is_manual || estimated;
+  const tagged = (fromApp && !ageUnknown) || fromBefore || entry.ovr_is_manual || estimated;
   const describedBy = [tagged ? manualId : null, blocked ? lockId : null].filter(Boolean).join(' ') || undefined;
   return (
     <>
@@ -237,13 +237,15 @@ export function RankingNovaOvrCell({
         <span className={'font-bold tabular-nums text-[14px] ' + (fixed ? 'text-nova-cyan' : 'text-white')}>
           {formatOvr(entry.ovr)}
         </span>
-        {fromApp
+        {ageUnknown ? null : fromApp
           ? <AppTag fixed={fixed} id={manualId} />
           : fromBefore ? <BeforeTag label={bracketLabel} id={manualId} />
           : entry.ovr_is_manual ? <ManualTag what="OVR" id={manualId} />
           : estimated && <span id={manualId} className="ml-1 text-[10px] text-white/60 align-middle whitespace-nowrap">estimado</span>}
         {blocked && <span id={lockId} className="sr-only">{blockedText}</span>}
       </button>
+      {/* Con el dedo no se ve el title: el motivo va escrito. */}
+      {ageUnknown && <div aria-hidden className="text-[10px] text-amber-300">Sin edad: recarga la página</div>}
       {children}
     </>
   );

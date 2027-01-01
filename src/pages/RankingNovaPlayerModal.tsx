@@ -98,6 +98,16 @@ function singleAppOvr(p: Pick<RankingNovaPlayer, 'app'>): boolean {
   return !!p.app && p.app.adult !== false;
 }
 
+/**
+ * El OVR open que le da su cuenta, o null si en la app todavía no tiene (un Sub o
+ * Seniors sin resultados de open). En un adulto es el de su tarjeta; la ficha que
+ * entró sola desde la app también usa ese mientras no haya otro.
+ */
+function appOpenOvr(p: Pick<RankingNovaPlayer, 'app' | 'created_from_app'>): number | null {
+  if (!p.app) return null;
+  return p.app.open_ovr ?? (singleAppOvr(p) || p.created_from_app ? p.app.ovr : null);
+}
+
 /** 166: se rotula como menor («Sub 16 · …»): se muestra solo la categoría principal. */
 function minorOf(p: Pick<RankingNovaPlayer, 'category_minor' | 'category_sub_label'>): MinorLabel {
   return { minor: !!p.category_minor, subLabel: p.category_sub_label ?? null };
@@ -419,17 +429,25 @@ export function RankingNovaPlayerModal({
   /** Lo que cambia en la app (su tarjeta o su open), una línea por número. */
   const appChanges = (): string[] => {
     if (!player?.app) return [];
-    const line = (what: string, before: number | null | undefined, after: number | null, card: boolean) =>
-      `${what}: ${after == null ? 'vuelve al que calcula la app' : `de ${formatOvr(before)} a ${after}`}.${card ? '' : ' Su tarjeta no cambia.'}`;
+    const line = (what: string, before: number | null | undefined, after: number | null) =>
+      after == null ? `${what}: vuelve al que calcula la app.`
+        : before == null ? `${what}: ${after} (hoy no tiene).`
+          : `${what}: de ${formatOvr(before)} a ${after}.`;
     const out: string[] = [];
+    let fixes = false;
     const own = brackets.find((b) => b.ovr_target === 'app');
     if (own && patch.manual_bracket_ovrs && own.age_bracket in patch.manual_bracket_ovrs) {
-      out.push(line(`Su tarjeta (${own.age_bracket_label ?? own.age_bracket})`, own.ovr, patch.manual_bracket_ovrs[own.age_bracket], true));
+      const v = patch.manual_bracket_ovrs[own.age_bracket];
+      fixes ||= v != null;
+      out.push(line(`Su tarjeta (${own.age_bracket_label ?? own.age_bracket})`, own.ovr, v));
     }
     if (patch.manual_ovr !== undefined) {
       const adult = singleAppOvr(player);
-      out.push(line(adult ? 'Su tarjeta y Hombres / Mujeres' : 'OVR open', player.app.open_ovr ?? player.app.ovr, patch.manual_ovr, adult));
+      fixes ||= patch.manual_ovr != null;
+      const card = out.length > 0 || adult;
+      out.push(line(adult ? 'Su tarjeta y Hombres / Mujeres' : 'OVR open', appOpenOvr(player), patch.manual_ovr) + (card ? '' : ' Su tarjeta no cambia.'));
     }
+    if (fixes) out.push('Queda fijado en la app.');
     return out;
   };
 
@@ -441,7 +459,7 @@ export function RankingNovaPlayerModal({
     const lines = appChanges();
     if (lines.length) {
       const ok = await ask({
-        title: 'Cambiar su OVR en la app',
+        title: `Cambiar el OVR de ${player?.display_name || target?.name || 'este jugador'} en la app`,
         message: <div className="space-y-1">{lines.map((l) => <p key={l}>{l}</p>)}</div>,
         confirmLabel: 'Cambiar',
         cancelLabel: 'Cancelar',
@@ -455,14 +473,21 @@ export function RankingNovaPlayerModal({
     const appFixed = anyAppFixed(player);
     const ownLabel = brackets.find((b) => b.ovr_target === 'app')?.age_bracket_label;
     // Números del ranking en categorías que no son la de su tarjeta.
-    const manual = brackets.filter((b) => b.ovr_target !== 'app' && b.manual_ovr != null).map((b) => b.age_bracket_label ?? b.age_bracket);
+    const manual = brackets
+      .filter((b) => b.ovr_target !== 'app' && (b.manual_ovr != null || bracketFromBefore(b)))
+      .map((b) => `${b.age_bracket_label ?? b.age_bracket} (${formatOvr(b.ovr)})`);
+    // De la app, solo los que están fijados.
+    const fixedInApp = singleAppOvr(player ?? { app: null }) ? [] : [
+      ...(player?.app?.open_override ? ['open'] : []),
+      ...(player?.app?.category_override ? [ownLabel ?? 'el de su categoría'] : []),
+    ];
     const ok = await ask({
       title: 'Quitar el ajuste manual',
       message: player?.app ? (
         <p>
           Se borran la categoría, el nombre y la rama que pusiste
-          {manual.length ? `, y el OVR que pusiste en ${listJoin(manual)}` : ''}
-          {appFixed ? `, y el OVR que fijaste en la app${singleAppOvr(player) ? '' : ` (open y ${ownLabel ?? 'el de su categoría'})`}` : ''}. Vuelve al OVR que calcula la app
+          {manual.length ? `, y el OVR a mano de ${listJoin(manual)}` : ''}
+          {appFixed ? `, y el OVR que fijaste en la app${fixedInApp.length ? ` (${listJoin(fixedInApp)})` : ''}` : ''}. Vuelve al OVR que calcula la app
           {manual.length ? ' y, en sus otras categorías, al estimado' : ''}.
           Si está borrado del Ranking NOVA, seguirá borrado. Las categorías que se muestran no cambian.
         </p>
@@ -582,8 +607,12 @@ export function RankingNovaPlayerModal({
             {player.app && (
               <div className="text-[13px] text-white/85">
                 {singleAppOvr(player) ? 'OVR en la app' : 'OVR open en la app'}:{' '}
-                <strong className="text-white text-[15px]">{formatOvr(player.app.open_ovr ?? player.app.ovr)}</strong>{' '}
-                <span className="text-[#EBD0FB]">{player.app.open_override ? '(APP FIJO: fijado a mano)' : '(APP: lo calcula la app)'}</span>
+                {appOpenOvr(player) == null ? 'todavía no tiene' : (
+                  <>
+                    <strong className="text-white text-[15px]">{formatOvr(appOpenOvr(player))}</strong>{' '}
+                    <span className="text-[#EBD0FB]">{player.app.open_override ? '(APP FIJO: fijado a mano)' : '(APP: lo calcula la app)'}</span>
+                  </>
+                )}
                 {!singleAppOvr(player) && (
                   <>
                     {' · '}{ownBracket?.age_bracket_label ? `OVR en ${ownBracket.age_bracket_label}` : 'OVR de categoría'}: <strong className="text-white text-[15px]">{formatOvr(player.app.category_ovr)}</strong>{' '}
@@ -595,7 +624,7 @@ export function RankingNovaPlayerModal({
                 )}
                 {singleAppOvr(player)
                   ? '. Es el de su tarjeta (Usuarios → OVR).'
-                  : `. El de ${ownBracket?.age_bracket_label ?? 'categoría'} es el de su tarjeta (Usuarios → OVR); el open solo se cambia aquí.`}
+                  : `. El de ${ownBracket?.age_bracket_label ?? 'categoría'} es el de su tarjeta. Los dos se pueden cambiar también en Usuarios → OVR.`}
               </div>
             )}
             {(player.app?.shared_with?.length ?? 0) > 0 && (
@@ -728,10 +757,10 @@ export function RankingNovaPlayerModal({
                 helpId={ovrHelpId}
                 label="OVR open"
                 place="Hombres / Mujeres"
-                app={player.app ? { value: player.app.open_ovr ?? player.app.ovr ?? null, fixed: !!player.app.open_override } : null}
+                app={player.app ? { value: appOpenOvr(player), fixed: !!player.app.open_override } : null}
                 card={singleAppOvr(player)}
                 estimate={player.estimated_ovr}
-                dormantManual={player.app ? player.manual_ovr : null}
+                dormantManual={player.app && appOpenOvr(player) != null ? player.manual_ovr : null}
                 value={form.ovr}
                 error={ovrMsg}
                 busy={busy}
@@ -1450,7 +1479,7 @@ function OvrField({
         inputMode="numeric"
         maxLength={2}
         autoComplete="off"
-        placeholder={app ? `En la app: ${formatOvr(app.value)}` : `Estimado: ${formatOvr(estimate)}`}
+        placeholder={app ? (app.value == null ? 'Todavía sin OVR en la app' : `En la app: ${formatOvr(app.value)}`) : `Estimado: ${formatOvr(estimate)}`}
         value={value}
         readOnly={busy}
         aria-invalid={!!error}
@@ -1459,7 +1488,7 @@ function OvrField({
       />
       <p id={helpId} role={error ? 'alert' : undefined} className={'text-[11px] mt-1 ' + (error ? 'text-amber-300' : 'text-white/60')}>
         {error ?? (app
-          ? `${card ? `Es el de su tarjeta y el de ${place}.` : `Vale en ${place}. Su tarjeta no cambia.`} Al cambiarlo, cambia en la app y queda fijado. Vacío = el que calcula la app${!app.fixed && app.value != null ? ` (${formatOvr(app.value)})` : ''}.`
+          ? `${card ? `Es el de su tarjeta y el de ${place}.` : `Vale en ${place}. Su tarjeta no cambia.`} ${app.value == null ? 'Al ponerlo, queda fijado en la app.' : `Al cambiarlo, cambia en la app y queda fijado. Vacío = el que calcula la app${!app.fixed ? ` (${formatOvr(app.value)})` : ''}.`}`
           : `${note ? `${note} ` : ''}Vale ${ranking ? 'solo ' : ''}en ${place}${ranking && hasAccount ? '; su tarjeta no cambia' : ''}. Vacío = el estimado${estimate != null ? ` (${formatOvr(estimate)})` : ''}.`)}
       </p>
       {dormantManual != null && (
