@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
 import { ovrError } from './RankingNovaPlayerModal';
+import { ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
 import type { RankingNovaEntry } from '@/types';
 
 /**
@@ -9,9 +10,10 @@ import type { RankingNovaEntry } from '@/types';
  * para cambiar el OVR manual sin abrir el editor. Enter o salir del campo
  * guarda, Escape cancela. Vacío = quitar el OVR manual (pide confirmación).
  *
- * Con cuenta en la app (app_athlete_id), el OVR es el de la app: lleva la
- * etiqueta APP y cambiarlo aquí lo cambia en la app (override, igual que
- * Usuarios → OVR). Vacío quita ese override.
+ * Con cuenta en la app, el OVR open y el de la categoría de su edad son los de
+ * la app: llevan la etiqueta APP y cambiarlos aquí los cambia en la app
+ * (override, igual que Usuarios → OVR). Vacío quita ese override. En Sub y
+ * Seniors, las demás filas valen solo en su categoría (186).
  */
 
 /** Qué OVR es el de la fila: el open (Hombres / Mujeres) o el de categoría (Sub / Seniors). */
@@ -19,29 +21,13 @@ export function ovrContextOf(entry: Pick<RankingNovaEntry, 'ovr_context' | 'age_
   return entry.ovr_context ?? (entry.age_bracket ? 'category' : 'open');
 }
 
-/** «OVR open» / «OVR de categoría», para los textos. */
-export function ovrContextLabel(ctx: 'open' | 'category'): string {
-  return ctx === 'open' ? 'OVR open' : 'OVR de categoría';
-}
-
-/** Tiene cuenta en la app: su OVR es el de la app. */
-export function ovrFromApp(entry: Pick<RankingNovaEntry, 'app_athlete_id'>): boolean {
-  return !!entry.app_athlete_id;
-}
-
-/** El OVR está fijado a mano: el override de la app o el manual del ranking. */
-export function ovrIsFixed(entry: Pick<RankingNovaEntry, 'app_athlete_id' | 'app_ovr_override' | 'ovr_is_manual'>): boolean {
-  return ovrFromApp(entry) ? entry.app_ovr_override === true : entry.ovr_is_manual;
-}
 export function RankingNovaOvrCell({
-  entry, name, rowKey, isAge, editing, saving, locked, onStart, onCancel, onSubmit, onInvalidChange, buttonRef, children,
+  entry, name, rowKey, editing, saving, locked, onStart, onCancel, onSubmit, onInvalidChange, buttonRef, children,
 }: {
   entry: RankingNovaEntry;
   name: string;
   /** Marca el campo para que la página sepa si el foco sigue en él. */
   rowKey: string;
-  /** Sub y Seniors: el OVR manual vale para todas las pestañas del jugador. */
-  isAge: boolean;
   /** Esta celda es la que está en edición (solo una a la vez). */
   editing: boolean;
   /** Se está guardando el OVR de esta celda. */
@@ -70,11 +56,13 @@ export function RankingNovaOvrCell({
   const manualId = useId();
   const lockId = useId();
   const fromApp = ovrFromApp(entry);
+  const fromBefore = ovrFromBefore(entry);
   const fixed = ovrIsFixed(entry);
   const ctx = ovrContextOf(entry);
   // Adulto con cuenta: el open y el de categoría son el mismo número (y el de su tarjeta).
   const adultApp = fromApp && entry.app_adult === true;
-  const ctxLabel = adultApp ? 'OVR' : ovrContextLabel(ctx);
+  const ctxLabel = adultApp ? 'OVR' : ovrLabel(entry);
+  const bracketLabel = entry.age_bracket_label ?? 'su categoría';
   // El estimado que corresponde a esta fila: el de categoría en Sub / Seniors.
   const estimate = ctx === 'category' ? entry.bracket_ovr : entry.estimated_ovr;
 
@@ -127,7 +115,7 @@ export function RankingNovaOvrCell({
               ? ' Es el de su tarjeta y el de todos sus tableros.'
               : ctx === 'open'
                 ? ' Es el número de los tableros open (Hombres / Mujeres). Su tarjeta no cambia.'
-                : ' Es el número de su categoría de edad (Sub / Seniors) y el de su tarjeta.'}
+                : ` ${bracketLabel} es la categoría de su edad: es también el número de su tarjeta. Sus otras categorías no cambian.`}
           </p>
         ),
         confirmLabel: 'Cambiar',
@@ -147,11 +135,16 @@ export function RankingNovaOvrCell({
         confirmLabel: 'Quitar OVR',
         danger: true,
       } : {
-        title: `Quitar el ${ctxLabel} manual`,
+        title: ctx === 'category' ? `Quitar el ${ctxLabel}` : `Quitar el ${ctxLabel} manual`,
         message: (
           <p>
-            Se quita el {ctxLabel} manual de {name} y vuelve al estimado
-            {estimate != null ? ` (${formatOvr(estimate)})` : ''}. La categoría, el nombre y la rama no cambian.
+            {ctx === 'category'
+              ? <>Se quita el {formatOvr(entry.ovr)} de {name} en {bracketLabel} y vuelve al estimado</>
+              : <>Se quita el {ctxLabel} manual de {name} y vuelve al estimado</>}
+            {estimate != null ? ` (${formatOvr(estimate)})` : ''}.{' '}
+            {ctx === 'category'
+              ? `Sus otras categorías${entry.app_athlete_id ? ', su OVR open y su tarjeta' : ' y su OVR open'} no cambian.`
+              : 'La categoría, el nombre y la rama no cambian.'}
           </p>
         ),
         confirmLabel: 'Quitar OVR',
@@ -163,12 +156,14 @@ export function RankingNovaOvrCell({
   };
 
   if (editing) {
-    // Sub y Seniors: el OVR de categoría vale en todas sus categorías de edad.
+    // Sub y Seniors: cada categoría tiene el suyo.
     const scope = fromApp
-      ? adultApp
-        ? 'OVR: se cambia también en la app y en su tarjeta'
-        : `${ctxLabel}: se cambia también en la app${isAge ? ', en todas sus categorías' : '. Su tarjeta no cambia'}`
-      : isAge ? 'OVR de categoría: vale en todas sus categorías' : 'OVR open';
+      ? ctx === 'open' && !adultApp
+        ? `${ctxLabel}: se cambia también en la app. Su tarjeta no cambia`
+        : `${ctxLabel}: se cambia también en la app y en su tarjeta`
+      : ctx === 'category'
+        ? `Vale solo en ${bracketLabel}${entry.app_athlete_id ? '. Su tarjeta no cambia' : ''}`
+        : 'OVR open';
     const describedBy = [error ? errorId : null, scope ? scopeId : null].filter(Boolean).join(' ') || undefined;
     return (
       <div className="flex flex-col items-end">
@@ -217,7 +212,7 @@ export function RankingNovaOvrCell({
     );
   }
 
-  const tagged = fromApp || entry.ovr_is_manual;
+  const tagged = fromApp || fromBefore || entry.ovr_is_manual;
   const describedBy = [tagged ? manualId : null, locked ? lockId : null].filter(Boolean).join(' ') || undefined;
   return (
     <>
@@ -240,11 +235,23 @@ export function RankingNovaOvrCell({
         </span>
         {fromApp
           ? <AppTag fixed={fixed} id={manualId} />
+          : fromBefore ? <BeforeTag label={bracketLabel} id={manualId} />
           : entry.ovr_is_manual && <ManualTag what="OVR" id={manualId} />}
         {locked && <span id={lockId} className="sr-only">Espera a que se guarde el otro OVR</span>}
       </button>
       {children}
     </>
+  );
+}
+
+/** El número que tenía fijado cuando era de esa categoría (ya pasó de edad). Vale solo en esa fila. */
+function BeforeTag({ label, id }: { label: string; id?: string }) {
+  const text = `El OVR que tenía cuando era ${label}. Se puede cambiar: su tarjeta no cambia.`;
+  return (
+    <span title={text} className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-white/10 text-white/80 align-middle whitespace-nowrap">
+      <span aria-hidden>DE ANTES</span>
+      <span id={id} className="sr-only">{text}</span>
+    </span>
   );
 }
 

@@ -30,7 +30,8 @@ import {
   TWO_APP_ACCOUNTS_TEXT, VERIFICATION_LEGEND_LINES, candidateOrigin, claimRequestText, isAppPair, isTwoAppPair, linkedPendingNote,
   rowOriginNotes, verificationBadge,
 } from '@/lib/verification';
-import { ManualTag, RankingNovaOvrCell, ovrContextLabel, ovrContextOf, ovrFromApp, ovrIsFixed } from './RankingNovaOvrCell';
+import { ManualTag, RankingNovaOvrCell, ovrContextOf } from './RankingNovaOvrCell';
+import { ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 import {
   MERGE_CHUNK_SIZE, appRaiseFailedText, batchSummaryText, candidateKey, defaultKeep, finalOvr, groupSkips, isWarned,
@@ -363,22 +364,21 @@ export function RankingNovaPage() {
   };
 
   const saveOvr = useMutation({
-    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean; wasFixed: boolean; ctx: 'open' | 'category' }) =>
-      // Dos OVR: el open (Hombres / Mujeres) va en manual_ovr y el de categoría en manual_category_ovr.
-      rankingNovaApi.update(v.id, v.ctx === 'open' ? { manual_ovr: v.value } : { manual_category_ovr: v.value }),
+    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean; was: 'fijado' | 'calculado' | 'manual' | 'estimado' | 'de antes'; label: string; bracket: string | null }) =>
+      // El open (Hombres / Mujeres) va en manual_ovr; en Sub y Seniors, solo el de la categoría de esa fila (186).
+      rankingNovaApi.update(v.id, v.bracket ? { manual_bracket_ovrs: { [v.bracket]: v.value } } : { manual_ovr: v.value }),
     onSuccess: async (r, v) => {
       // Dice si el anterior era fijado o calculado: volver a escribir un
       // calculado lo deja fijado.
-      const kind = v.wasFixed ? 'fijado' : v.app ? 'calculado' : 'estimado';
-      const before = ` (antes ${formatOvr(v.before)}, ${kind})`;
+      const before = ` (antes ${formatOvr(v.before)}, ${v.was})`;
       // Con cuenta en la app, el cambio fue en el OVR de la app.
-      const label = v.app && r.player.app?.adult ? 'OVR' : ovrContextLabel(v.ctx);
-      const now = v.ctx === 'open' ? r.player.app?.open_ovr ?? r.player.ovr : r.player.app?.category_ovr;
+      const label = v.app && r.player.app?.adult ? 'OVR' : v.label;
+      const now = !v.bracket ? r.player.app?.open_ovr ?? r.player.ovr : r.player.app?.category_ovr;
       toast.success(v.app
         ? v.value == null
           ? `${v.name}: su ${label} vuelve al que calcula la app${now != null ? ` (ahora ${formatOvr(now)})` : ''}`
           : `${label} de ${v.name} en la app y en el ranking: ${v.value}${before}`
-        : v.value == null ? `${v.name}: su ${label} vuelve al estimado (antes ${formatOvr(v.before)}, manual)` : `${label} de ${v.name}: ${v.value}${before}`);
+        : v.value == null ? `${v.name}: su ${label} vuelve al estimado (antes ${formatOvr(v.before)}, ${v.was})` : `${label} de ${v.name}: ${v.value}${before}`);
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
       // El puesto puede cambiar: el campo sigue con el spinner hasta que llega la lista nueva.
@@ -400,10 +400,12 @@ export function RankingNovaPage() {
     ...NETWORK,
   });
 
-  const submitOvr = (key: string, id: string, name: string, value: number | null, before: number | null, app: boolean, wasFixed: boolean, ctx: 'open' | 'category') => {
+  const submitOvr = (key: string, e: RankingNovaEntry, name: string, value: number | null) => {
     if (ovrSending.current || saveOvr.isPending) return;
     ovrSending.current = true;
-    saveOvr.mutate({ key, id, name, value, before, app, wasFixed, ctx });
+    const app = ovrFromApp(e);
+    const was = ovrFromBefore(e) ? 'de antes' : app ? (ovrIsFixed(e) ? 'fijado' : 'calculado') : e.ovr_is_manual ? 'manual' : 'estimado';
+    saveOvr.mutate({ key, id: e.player_id, name, value, before: e.ovr, app, was, label: ovrLabel(e), bracket: ovrContextOf(e) === 'open' ? null : e.age_bracket });
   };
 
   const cancelOvr = (key: string, refocus: boolean) => {
@@ -690,7 +692,11 @@ export function RankingNovaPage() {
 
       <p className="text-[12px] text-white/60">
         OVR en blanco = estimado · MANUAL = puesto por ti en el ranking · APP = tiene cuenta, es el OVR de su tarjeta
-        que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios).
+        que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios)
+        {isAge && ' · DE ANTES = el que tenía cuando era de esa categoría'}.
+        {isAge && (
+          <><br />Cada categoría tiene su OVR: cambiar una fila no cambia las otras. El de la tarjeta es el de la categoría de su edad.</>
+        )}
         {VERIFICATION_LEGEND_LINES.map((line) => (
           <Fragment key={line}><br />{line}.</Fragment>
         ))}
@@ -903,13 +909,12 @@ export function RankingNovaPage() {
                         entry={e}
                         name={name}
                         rowKey={rowKey}
-                        isAge={isAge}
                         editing={ovrEditing === rowKey}
                         saving={saveOvr.isPending && saveOvr.variables?.key === rowKey}
                         locked={saveOvr.isPending}
                         onStart={() => startOvr(rowKey)}
                         onCancel={(refocus) => cancelOvr(rowKey, refocus)}
-                        onSubmit={(value) => submitOvr(rowKey, e.player_id, name, value, e.ovr, ovrFromApp(e), ovrIsFixed(e), ovrContextOf(e))}
+                        onSubmit={(value) => submitOvr(rowKey, e, name, value)}
                         onInvalidChange={(invalid) => { if (ovrEditing === rowKey) ovrInvalid.current = invalid; }}
                         buttonRef={(el) => {
                           if (el) ovrButtons.current.set(rowKey, el);
@@ -935,7 +940,7 @@ export function RankingNovaPage() {
                           className="btn-ghost !px-2 !py-1"
                           data-row-edit={e.player_id}
                           aria-label={`Editar a ${name}`}
-                          onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e), ...sharedOf(e, entries) })}
+                          onClick={() => setEditing({ id: e.player_id, name, ctx: ovrContextOf(e), bracket: e.age_bracket, ...sharedOf(e, entries) })}
                         >
                           <IconEdit size={14} /> <span aria-hidden className="hidden sm:inline">Editar</span>
                         </button>

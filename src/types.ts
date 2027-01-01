@@ -717,8 +717,13 @@ export type RankingNovaEntry = {
   app_duplicate?: boolean;
   /** Qué OVR es el de esta fila: 'open' (Hombres / Mujeres) u 'category' (Sub / Seniors). */
   ovr_context?: 'open' | 'category' | null;
-  /** OVR de categoría puesto a mano en el ranking (sin cuenta). */
+  /** El puesto a mano en la categoría de esta fila (Sub / Seniors). */
   manual_category_ovr?: number | null;
+  /**
+   * 186: 'app' = es el de su cuenta (cambiarlo cambia su tarjeta); 'ranking' =
+   * vale solo en esta fila. null = el servidor no pudo leer su edad.
+   */
+  ovr_target?: 'app' | 'ranking' | null;
   /** Los dos OVR de la app. */
   app_open_ovr?: number | null;
   app_category_ovr?: number | null;
@@ -818,8 +823,10 @@ export type RankingNovaPlayer = {
   estimated_season: RankingNovaSeasonStatus | null;
   /** OVR manual open (Hombres / Mujeres). */
   manual_ovr: number | null;
-  /** OVR manual de categoría (Sub / Seniors). */
+  /** Antes de la 186: un solo número para todas sus categorías de edad. */
   manual_category_ovr?: number | null;
+  /** 186: el puesto a mano en cada categoría ({ JUNIOR_U12: 91 }). */
+  manual_bracket_ovrs?: Record<string, number | null> | null;
   manual_category: string | null;
   manual_display_name: string | null;
   manual_gender: RankingNovaGender | null;
@@ -908,7 +915,17 @@ export type RankingNovaBracket = {
   season_year: number | null;
   season_status: RankingNovaSeasonStatus | null;
   best_position: number | null;
+  /** El estimado de sus resultados en esa categoría. */
   bracket_ovr: number | null;
+  /** 186: el que se ve en esa fila del tablero y de dónde sale. */
+  ovr?: number | null;
+  ovr_source?: RankingNovaOvrSource | null;
+  /** El puesto a mano en esa categoría. */
+  manual_ovr?: number | null;
+  /** 'app' = la categoría de su edad: es el de su tarjeta. 'ranking' = vale solo ahí. */
+  ovr_target?: 'app' | 'ranking';
+  /** En la de su tarjeta: está fijado a mano en la app. */
+  ovr_override?: boolean;
 };
 
 export type RankingNovaPlayerDetail = {
@@ -957,8 +974,8 @@ export type RankingNovaConfig = {
 export type RankingNovaManualPatch = Partial<{
   /** OVR manual open (Hombres / Mujeres). */
   manual_ovr: number | null;
-  /** OVR manual de categoría (Sub / Seniors). */
-  manual_category_ovr?: number | null;
+  /** 186: el OVR de cada categoría de edad; solo las que cambian. null = vaciar. */
+  manual_bracket_ovrs: Record<string, number | null>;
   manual_category: string | null;
   manual_display_name: string | null;
   manual_gender: RankingNovaGender | null;
