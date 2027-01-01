@@ -374,12 +374,13 @@ export function RankingNovaPage() {
       // Con cuenta en la app, el cambio fue en el OVR de la app.
       const label = v.app && r.player.app?.adult ? 'OVR' : v.label;
       const appNow = !v.bracket ? r.player.app?.open_ovr : r.player.app?.category_ovr;
-      const now = appNow ?? (!v.bracket ? r.player.ovr : null);
       toast.success(v.app
         ? v.value == null
-          ? `${v.name}: su ${label} vuelve al ${appNow == null ? 'del ranking' : 'que calcula la app'}${now != null ? ` (ahora ${formatOvr(now)})` : ''}`
+          ? appNow != null
+            ? `${v.name}: su ${label} vuelve al que calcula la app (ahora ${formatOvr(appNow)})`
+            : `${v.name}: su ${label} ya no está fijado en la app`
           : `${label} de ${v.name} en la app y en el ranking: ${v.value}${before}`
-        : v.value == null ? `${v.name}: su ${label} vuelve al estimado (antes ${formatOvr(v.before)}, ${v.was})` : `${label} de ${v.name}: ${v.value}${before}`);
+        : v.value == null ? `${v.name}: se quitó su ${label} (antes ${formatOvr(v.before)}, ${v.was})` : `${label} de ${v.name}: ${v.value}${before}`);
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });
       qc.invalidateQueries({ queryKey: ['ranking-nova-player', v.id] });
       // El puesto puede cambiar: el campo sigue con el spinner hasta que llega la lista nueva.

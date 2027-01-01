@@ -312,7 +312,7 @@ export function RankingNovaPlayerModal({
   const clear = useMutation({
     mutationFn: () => rankingNovaApi.update(player!.id, { clear_manual: true }),
     onSuccess: () => {
-      toast.success(player?.app ? 'Ajuste quitado: vuelve al OVR que calcula la app' : 'Ajuste quitado: el jugador vuelve a lo estimado');
+      toast.success(player?.app ? 'Ajuste quitado' : 'Ajuste quitado: el jugador vuelve a lo estimado');
       refresh();
       focusOvr();
     },
@@ -592,6 +592,8 @@ export function RankingNovaPlayerModal({
   const showOpen = !!player && (!!player.app || player.has_open || player.manual_ovr != null || !brackets.length);
   /** La categoría de su edad: el OVR de su tarjeta. */
   const ownBracket = brackets.find((b) => b.ovr_target === 'app') ?? null;
+  // Sin OVR de categoría en la app, la fila puede mostrar igual el de su tarjeta.
+  const ownAppOvr = player?.app?.category_ovr ?? (ownBracket?.ovr_source === 'app' ? ownBracket.ovr : null);
   // Abierto desde Sub / Seniors: el foco va al OVR de esa categoría.
   const focusBracket = target?.ctx === 'category' || !showOpen
     ? brackets.find((b) => b.age_bracket === target?.bracket)?.age_bracket ?? (showOpen ? null : brackets[0]?.age_bracket ?? null)
@@ -631,9 +633,9 @@ export function RankingNovaPlayerModal({
                 {!singleAppOvr(player) && (
                   <>
                     {' · '}{ownBracket?.age_bracket_label ? `OVR en ${ownBracket.age_bracket_label}` : 'OVR de categoría'}:{' '}
-                    {player.app.category_ovr == null ? 'todavía no tiene' : (
+                    {ownAppOvr == null ? 'todavía no tiene' : (
                       <>
-                        <strong className="text-white text-[15px]">{formatOvr(player.app.category_ovr)}</strong>{' '}
+                        <strong className="text-white text-[15px]">{formatOvr(ownAppOvr)}</strong>{' '}
                         <span className="text-[#EBD0FB]">{player.app.category_override ? '(APP FIJO)' : '(APP)'}</span>
                       </>
                     )}

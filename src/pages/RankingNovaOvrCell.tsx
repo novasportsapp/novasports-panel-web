@@ -146,7 +146,7 @@ export function RankingNovaOvrCell({
         message: (
           <p>
             {ctx === 'category'
-              ? <>Se quita el {formatOvr(entry.ovr)} de {name} en {bracketLabel} y vuelve al estimado</>
+              ? <>Se quita el {formatOvr(entry.ovr)} de {name} en {bracketLabel} {fromApp && estimate == null ? 'y se verá el de su tarjeta, si tiene' : 'y vuelve al estimado'}</>
               : <>Se quita el {ctxLabel} manual de {name} y vuelve al estimado</>}
             {estimate != null ? ` (${formatOvr(estimate)})` : ''}.{' '}
             {ctx === 'category'
