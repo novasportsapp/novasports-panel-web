@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
 import { ovrError } from './RankingNovaPlayerModal';
-import { ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
+import { ovrAgeUnknown, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
 import type { RankingNovaEntry } from '@/types';
 
 /**
@@ -79,8 +79,11 @@ export function RankingNovaOvrCell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, error]);
 
+  const ageUnknown = ovrAgeUnknown(entry);
+  const blocked = locked || ageUnknown;
+  const blockedText = ageUnknown ? 'No pudimos leer su edad. Recarga la página antes de cambiarlo.' : 'Espera a que se guarde el otro OVR';
   const start = () => {
-    if (locked) return;
+    if (blocked) return;
     setDraft(entry.ovr != null ? formatOvr(entry.ovr) : '');
     setError(null);
     done.current = false;
@@ -112,7 +115,7 @@ export function RankingNovaOvrCell({
           <p>
             Esto cambia el {ctxLabel} de {name} en la app: de {formatOvr(entry.ovr)} a {value}. Quedará fijado.
             {adultApp
-              ? ' Es el de su tarjeta y el de todos sus tableros.'
+              ? ' Es el de su tarjeta y el de Hombres / Mujeres.'
               : ctx === 'open'
                 ? ' Es el número de los tableros open (Hombres / Mujeres). Su tarjeta no cambia.'
                 : ` ${bracketLabel} es la categoría de su edad: es también el número de su tarjeta. Sus otras categorías no cambian.`}
@@ -212,8 +215,9 @@ export function RankingNovaOvrCell({
     );
   }
 
-  const tagged = fromApp || fromBefore || entry.ovr_is_manual;
-  const describedBy = [tagged ? manualId : null, locked ? lockId : null].filter(Boolean).join(' ') || undefined;
+  const estimated = entry.ovr != null && !fromApp && !fromBefore && !entry.ovr_is_manual;
+  const tagged = fromApp || fromBefore || entry.ovr_is_manual || estimated;
+  const describedBy = [tagged ? manualId : null, blocked ? lockId : null].filter(Boolean).join(' ') || undefined;
   return (
     <>
       <button
@@ -226,8 +230,8 @@ export function RankingNovaOvrCell({
         }
         aria-label={`Cambiar ${ctxLabel} de ${name}, ahora ${formatOvr(entry.ovr)}`}
         aria-describedby={describedBy}
-        aria-disabled={locked || undefined}
-        title={locked ? 'Espera a que se guarde el otro OVR' : undefined}
+        aria-disabled={blocked || undefined}
+        title={blocked ? blockedText : undefined}
         onClick={start}
       >
         <span className={'font-bold tabular-nums text-[14px] ' + (fixed ? 'text-nova-cyan' : 'text-white')}>
@@ -236,8 +240,9 @@ export function RankingNovaOvrCell({
         {fromApp
           ? <AppTag fixed={fixed} id={manualId} />
           : fromBefore ? <BeforeTag label={bracketLabel} id={manualId} />
-          : entry.ovr_is_manual && <ManualTag what="OVR" id={manualId} />}
-        {locked && <span id={lockId} className="sr-only">Espera a que se guarde el otro OVR</span>}
+          : entry.ovr_is_manual ? <ManualTag what="OVR" id={manualId} />
+          : estimated && <span id={manualId} className="ml-1 text-[10px] text-white/60 align-middle whitespace-nowrap">estimado</span>}
+        {blocked && <span id={lockId} className="sr-only">{blockedText}</span>}
       </button>
       {children}
     </>
@@ -246,9 +251,9 @@ export function RankingNovaOvrCell({
 
 /** El número que tenía fijado cuando era de esa categoría (ya pasó de edad). Vale solo en esa fila. */
 function BeforeTag({ label, id }: { label: string; id?: string }) {
-  const text = `El OVR que tenía cuando era ${label}. Se puede cambiar: su tarjeta no cambia.`;
+  const text = `El OVR que tenía cuando su categoría era ${label}. Puedes cambiarlo: su tarjeta no cambia.`;
   return (
-    <span title={text} className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-white/10 text-white/80 align-middle whitespace-nowrap">
+    <span title={text} className="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[10px] font-semibold bg-white/10 text-white/80 align-middle whitespace-nowrap">
       <span aria-hidden>DE ANTES</span>
       <span id={id} className="sr-only">{text}</span>
     </span>

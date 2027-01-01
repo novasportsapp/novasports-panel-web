@@ -143,7 +143,7 @@ export function UserOvrModal({
       >
         <div className="text-xs text-white/60">
           {user?.card_ovr != null && (
-            <>En su tarjeta (y en Sub / Seniors del Ranking NOVA): <span className="text-white font-semibold">{formatOvr(user.card_ovr)}</span> · </>
+            <>En su tarjeta (y en la categoría de su edad del Ranking NOVA): <span className="text-white font-semibold">{formatOvr(user.card_ovr)}</span> · </>
           )}
           OVR general: <span className="text-white">{formatOvr(user?.overall_rating)}</span>
           {user?.overall_rating_override != null && (
@@ -162,7 +162,8 @@ export function UserOvrModal({
             onChange={(e) => setOvr(e.target.value.replace(/[^0-9]/g, ''))}
           />
           <p className="text-[11px] mt-1 text-white/60">
-            Fija el OVR general y el de su categoría: su tarjeta y Sub / Seniors muestran este número. En un
+            Fija el OVR general y el de su categoría: lo muestran su tarjeta y la fila de su edad en el Ranking
+            NOVA. Sus otras categorías de edad se cambian en Ranking NOVA. En un
             juvenil o senior, el OVR open (Hombres / Mujeres) no cambia; en un adulto es el mismo número.
             Eliminar el override los vuelve a calcular.
           </p>
@@ -190,7 +191,7 @@ export function UserOvrModal({
                 titulo={esOpen ? 'Su categoría (= open)' : `Su categoría (${bracket})`}
                 ayuda={
                   bracket?.startsWith('SENIOR')
-                    ? 'No hay tableros senior cargados, así que este número solo existe si lo ponés acá.'
+                    ? 'No hay tableros senior cargados, así que este número solo existe si lo pones aquí.'
                     : 'Entre los de su edad. Sale de sus tableros juveniles, FIP Promises incluido.'
                 }
                 valor={estado.category}

@@ -3,7 +3,7 @@
  * Un OVR por categoría de edad en el Ranking NOVA (186).
  */
 import assert from 'node:assert/strict';
-import { bracketFormFrom, bracketFromBefore, bracketPatch, bracketSaved, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from './bracketOvr';
+import { bracketFormFrom, bracketFromBefore, bracketPatch, bracketSaved, listJoin, ovrAgeUnknown, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from './bracketOvr';
 
 const b = (age_bracket: string, label: string, extra: object = {}) => ({
   age_bracket, age_bracket_label: label, bracket_ovr: 80, ovr: 80, ovr_source: 'bracket' as const, manual_ovr: null,
@@ -44,5 +44,10 @@ assert.equal(ovrIsFixed(fila), false);
 assert.equal(ovrIsFixed({ ...fila, ovr_is_manual: true }), true);
 assert.equal(ovrIsFixed({ ...fila, app_athlete_id: 'a', ovr_source: 'app' }), true, 'el de antes se puede quitar');
 assert.equal(ovrIsFixed({ ...fila, app_athlete_id: 'a', ovr_target: 'app', ovr_source: 'app' }), false, 'calculado por la app');
+
+assert.equal(ovrAgeUnknown({ app_athlete_id: 'a', ovr_target: null, age_bracket: 'JUNIOR_U14' }), true);
+assert.equal(ovrAgeUnknown({ app_athlete_id: 'a', ovr_target: 'app', age_bracket: 'JUNIOR_U14' }), false);
+assert.equal(ovrAgeUnknown({ app_athlete_id: 'a', ovr_target: null, age_bracket: null }), false, 'open no depende de la edad');
+assert.equal(listJoin(['Sub-12', 'Sub-14', 'Sub-16']), 'Sub-12, Sub-14 y Sub-16');
 
 console.log('bracketOvr: OK');

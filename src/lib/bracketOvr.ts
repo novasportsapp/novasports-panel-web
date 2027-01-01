@@ -6,6 +6,9 @@
  */
 import type { RankingNovaBracket, RankingNovaEntry } from '../types';
 
+/** «1», «1 y 2», «1, 2 y 3». */
+export const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
+
 type Entry = Pick<RankingNovaEntry, 'app_athlete_id' | 'ovr_target' | 'ovr_source' | 'app_ovr_override' | 'ovr_is_manual' | 'ovr_context' | 'age_bracket' | 'age_bracket_label'>;
 type Bracket = Pick<RankingNovaBracket, 'age_bracket' | 'age_bracket_label' | 'bracket_ovr' | 'ovr' | 'ovr_source' | 'manual_ovr' | 'ovr_target' | 'ovr_override'>;
 
@@ -18,6 +21,11 @@ export function ovrLabel(entry: Pick<Entry, 'ovr_context' | 'age_bracket' | 'age
 /** El OVR de esta fila es el de su cuenta: cambiarlo aquí lo cambia en la app. */
 export function ovrFromApp(entry: Pick<Entry, 'app_athlete_id' | 'ovr_target'>): boolean {
   return !!entry.app_athlete_id && entry.ovr_target !== 'ranking';
+}
+
+/** Fila de edad de una cuenta cuya edad no se pudo leer: no se sabe si es la de su tarjeta, así que no se edita. */
+export function ovrAgeUnknown(entry: Pick<Entry, 'app_athlete_id' | 'ovr_target' | 'age_bracket'>): boolean {
+  return !!entry.app_athlete_id && !!entry.age_bracket && entry.ovr_target == null;
 }
 
 /**

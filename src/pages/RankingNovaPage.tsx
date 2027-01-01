@@ -31,7 +31,7 @@ import {
   rowOriginNotes, verificationBadge,
 } from '@/lib/verification';
 import { ManualTag, RankingNovaOvrCell, ovrContextOf } from './RankingNovaOvrCell';
-import { ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
+import { listJoin, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 import {
   MERGE_CHUNK_SIZE, appRaiseFailedText, batchSummaryText, candidateKey, defaultKeep, finalOvr, groupSkips, isWarned,
@@ -364,7 +364,7 @@ export function RankingNovaPage() {
   };
 
   const saveOvr = useMutation({
-    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean; was: 'fijado' | 'calculado' | 'manual' | 'estimado' | 'de antes'; label: string; bracket: string | null }) =>
+    mutationFn: (v: { key: string; id: string; name: string; value: number | null; before: number | null; app: boolean; was: string; label: string; bracket: string | null }) =>
       // El open (Hombres / Mujeres) va en manual_ovr; en Sub y Seniors, solo el de la categoría de esa fila (186).
       rankingNovaApi.update(v.id, v.bracket ? { manual_bracket_ovrs: { [v.bracket]: v.value } } : { manual_ovr: v.value }),
     onSuccess: async (r, v) => {
@@ -404,7 +404,7 @@ export function RankingNovaPage() {
     if (ovrSending.current || saveOvr.isPending) return;
     ovrSending.current = true;
     const app = ovrFromApp(e);
-    const was = ovrFromBefore(e) ? 'de antes' : app ? (ovrIsFixed(e) ? 'fijado' : 'calculado') : e.ovr_is_manual ? 'manual' : 'estimado';
+    const was = ovrFromBefore(e) ? `el de cuando era ${e.age_bracket_label ?? 'de esa categoría'}` : app ? (ovrIsFixed(e) ? 'fijado' : 'calculado') : e.ovr_is_manual ? 'manual' : 'estimado';
     saveOvr.mutate({ key, id: e.player_id, name, value, before: e.ovr, app, was, label: ovrLabel(e), bracket: ovrContextOf(e) === 'open' ? null : e.age_bracket });
   };
 
@@ -691,12 +691,13 @@ export function RankingNovaPage() {
       )}
 
       <p className="text-[12px] text-white/60">
-        OVR en blanco = estimado · MANUAL = puesto por ti en el ranking · APP = tiene cuenta, es el OVR de su tarjeta
-        que calcula la app · APP FIJO = el de su tarjeta, fijado a mano (el mismo de Usuarios)
+        Estimado = sale de sus resultados · MANUAL = lo pusiste tú y vale solo en esa fila · APP = viene de su cuenta y lo
+        calcula la app · APP FIJO = viene de su cuenta y está fijado a mano
         {isAge && ' · DE ANTES = el que tenía cuando era de esa categoría'}.
-        {isAge && (
-          <><br />Cada categoría tiene su OVR: cambiar una fila no cambia las otras. El de la tarjeta es el de la categoría de su edad.</>
-        )}
+        <br />
+        {isAge
+          ? 'Cada categoría tiene su OVR: cambiar una fila no cambia las otras. Aquí, APP marca la categoría de su edad: ese número es el de su tarjeta.'
+          : 'En un adulto, APP es también el de su tarjeta. En un Sub o Seniors, la tarjeta lleva el de su categoría.'}
         {VERIFICATION_LEGEND_LINES.map((line) => (
           <Fragment key={line}><br />{line}.</Fragment>
         ))}
@@ -706,8 +707,8 @@ export function RankingNovaPage() {
         <br />
         {TIE_RULE_TEXT}
         <br />
-        Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo; déjalo vacío para quitar el manual.
-        Si dice APP o APP FIJO, el cambio se aplica en su tarjeta de la app y se pide confirmación.
+        Toca un OVR para cambiarlo. Se guarda con Enter o al salir del campo. Vacío = vuelve al estimado o al que calcula
+        la app. Si dice APP o APP FIJO, el cambio se aplica en la app y te pedimos confirmación.
       </p>
 
       {/* Tabla */}
@@ -1351,9 +1352,6 @@ function sideSummary(s: RankingNovaCandidate['a']): string {
 }
 
 const playerName = (s: { name: string | null }) => s.name || 'Jugador';
-
-/** «1», «1 y 2», «1, 2 y 3». */
-const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
 
 /** Regla del OVR al juntar (165 + cuenta de la app). */
 function OvrRuleText() {
