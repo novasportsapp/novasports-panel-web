@@ -410,7 +410,7 @@ export type UserRow = {
 };
 
 /** Estado de seed admin de pilares (GET/PATCH /admin/users/:id/pillar-seed). */
-/** coach | seed admin | autoevaluación | vacío. Ranking sin autoevaluación no aparece. */
+/** coach | nota del panel | vacío. «self» (autoevaluación) ya no se escribe desde la migración 188. */
 export type PillarSeedFieldOrigin = 'admin_seed' | 'coach' | 'self' | null;
 
 export type PillarSeedFieldState = {

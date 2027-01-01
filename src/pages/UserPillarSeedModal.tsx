@@ -147,9 +147,9 @@ export function UserPillarSeedModal({
         }}
       >
         <p className="text-xs text-white/60 leading-relaxed">
-          Eval coach, seed admin, autoevaluación o vacío. El ranking solo (ceros de ficha) no aparece.
-          No cambia el OVR ni cuenta para logros. Vaciar un campo (si no está bloqueado) limpia ese
-          seed; limpiar todo no borra la autoevaluación.
+          Cada pilar sale de una evaluación del coach o de la nota que pongas aquí. Un pilar sin nota
+          queda vacío y en la app se ve en 0. No cambia el OVR ni cuenta para logros. Vaciar un campo
+          (si no está bloqueado) borra esa nota.
         </p>
 
         {query.isLoading && (
