@@ -24,10 +24,14 @@ function fieldState(seed: PillarSeedState | undefined, key: FieldKey): PillarSee
 }
 
 function originLabel(origin: PillarSeedFieldState['origin']): string {
-  if (origin === 'coach') return 'Eval coach';
-  if (origin === 'admin_seed') return 'Seed admin';
+  if (origin === 'coach') return 'Evaluación de coach';
+  if (origin === 'admin_seed') return 'Nota del panel';
   if (origin === 'self') return 'Autoevaluación';
-  return 'Sin dato';
+  return 'Sin nota';
+}
+
+function ovrSourceLabel(source: string): string {
+  return source === 'self_assessment' ? 'provisional, por autoevaluación' : source;
 }
 
 function sanitizeScoreInput(raw: string): string {
@@ -117,7 +121,7 @@ export function UserPillarSeedModal({
       return usersApi.patchPillarSeed(user!.id, body);
     },
     onSuccess: (data) => {
-      toast.success(data.message || 'Seed de pilares guardado');
+      toast.success(data.message || 'Notas guardadas');
       qc.invalidateQueries({ queryKey: ['user-pillar-seed', user?.id] });
       qc.invalidateQueries({ queryKey: ['users'] });
       onClose();
@@ -147,9 +151,10 @@ export function UserPillarSeedModal({
         }}
       >
         <p className="text-xs text-white/60 leading-relaxed">
-          Cada pilar sale de una evaluación del coach o de la nota que pongas aquí. Un pilar sin nota
-          queda vacío y en la app se ve en 0. No cambia el OVR ni cuenta para logros. Vaciar un campo
-          (si no está bloqueado) borra esa nota.
+          Cada pilar sale de la evaluación de un coach o de la nota que pongas aquí. Sin nota, el
+          campo queda vacío y el jugador ve 0 en su carta. Las notas que pongas aquí no cambian el
+          OVR ni cuentan para logros. Para borrar una nota, vacía su campo; al vaciar Técnico se
+          borran también Aéreo, Volea y Consistencia.
         </p>
 
         {query.isLoading && (
@@ -166,7 +171,7 @@ export function UserPillarSeedModal({
           <>
             <div className="text-[11px] text-white/45">
               OVR actual: <span className="text-white/70">{seed.overall_rating ?? '—'}</span>
-              {seed.ovr_source ? <> · fuente {seed.ovr_source}</> : null}
+              {seed.ovr_source ? <> · fuente {ovrSourceLabel(seed.ovr_source)}</> : null}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -189,7 +194,7 @@ export function UserPillarSeedModal({
                                 : 'text-white/40')
                         }
                       >
-                        {locked ? 'Bloqueado · eval coach' : originLabel(st.origin)}
+                        {locked ? 'Bloqueado · coach' : originLabel(st.origin)}
                       </span>
                     </label>
                     <input
@@ -219,10 +224,10 @@ export function UserPillarSeedModal({
                 onChange={(e) => setClearAll(e.target.checked)}
               />
               <span>
-                Limpiar todos los seeds admin (no toca pilares con evaluación de coach)
+                Borrar todas las notas del panel (no toca las evaluaciones de coach)
                 {unlockedCount === 0 && (
                   <span className="block text-xs text-white/40 mt-0.5">
-                    Este jugador ya tiene eval de coach en todos los pilares tocables.
+                    Un coach ya evaluó todos los pilares de este jugador.
                   </span>
                 )}
               </span>
@@ -235,7 +240,7 @@ export function UserPillarSeedModal({
             Cancelar
           </button>
           <button className="btn-primary" disabled={!canSubmit || mutate.isPending}>
-            {mutate.isPending ? 'Guardando…' : clearAll ? 'Limpiar seeds' : 'Guardar'}
+            {mutate.isPending ? 'Guardando…' : clearAll ? 'Borrar notas' : 'Guardar'}
           </button>
         </div>
       </form>

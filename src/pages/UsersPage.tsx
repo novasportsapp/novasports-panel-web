@@ -296,7 +296,7 @@ export function UsersPage() {
                         title={
                           u.account_status === 'deleted'
                             ? DELETED_HINT
-                            : 'Seed admin de pilares (carta)'
+                            : 'Poner o borrar notas de los pilares'
                         }
                       >
                         Pilares
