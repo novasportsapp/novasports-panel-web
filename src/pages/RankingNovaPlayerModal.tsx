@@ -435,7 +435,7 @@ export function RankingNovaPlayerModal({
   const appChanges = (): string[] => {
     if (!player?.app) return [];
     const line = (what: string, before: number | null | undefined, after: number | null, none = 'hoy no tiene') =>
-      after == null ? `${what}: vuelve al que calcula la app.`
+      after == null ? `${what}: vuelve al que calcula la app; si la app no tiene, al del ranking.`
         : before == null ? `${what}: ${after} (${none}); queda fijado.`
           : `${what}: de ${formatOvr(before)} a ${after}; queda fijado.`;
     const out: string[] = [];
@@ -484,6 +484,12 @@ export function RankingNovaPlayerModal({
       .filter((b) => (b.ovr_target !== 'app' || bracketInRanking(b)) && (b.manual_ovr != null || bracketFromBefore(b)))
       .map((b) => `${b.age_bracket_label ?? b.age_bracket} (${formatOvr(b.ovr)})`)];
     const appWithout = openManual.length > 0 || brackets.some((b) => bracketInRanking(b)?.manual);
+    // Guardados de antes que hoy no se usan (manda la app): también se borran.
+    const unused = player?.app ? [
+      ...(appOpenOvr(player) != null && player.manual_ovr != null ? [`open (${formatOvr(player.manual_ovr)})`] : []),
+      ...brackets.filter((b) => b.ovr_target === 'app' && !bracketInRanking(b) && b.manual_ovr != null)
+        .map((b) => `${b.age_bracket_label ?? b.age_bracket} (${formatOvr(b.manual_ovr)})`),
+    ] : [];
     // De la app, solo los que están fijados.
     const fixedInApp = singleAppOvr(player ?? { app: null }) ? [] : [
       ...(player?.app?.open_override ? ['open'] : []),
@@ -497,6 +503,7 @@ export function RankingNovaPlayerModal({
           {manual.length ? `, y el OVR a mano de ${listJoin(manual)}` : ''}
           {appFixed ? `, y el OVR que fijaste en la app${fixedInApp.length ? ` (${listJoin(fixedInApp)})` : ''}` : ''}. Vuelve al OVR que calcula la app
           {manual.length ? (appWithout ? ' y, donde la app no tiene número, al estimado' : ' y, en sus otras categorías, al estimado') : ''}.
+          {unused.length ? ` También se borra lo puesto a mano que hoy no se usa: ${listJoin(unused)}.` : ''}{' '}
           Si está borrado del Ranking NOVA, seguirá borrado. Las categorías que se muestran no cambian.
         </p>
       ) : (
@@ -623,8 +630,13 @@ export function RankingNovaPlayerModal({
                 )}
                 {!singleAppOvr(player) && (
                   <>
-                    {' · '}{ownBracket?.age_bracket_label ? `OVR en ${ownBracket.age_bracket_label}` : 'OVR de categoría'}: <strong className="text-white text-[15px]">{formatOvr(player.app.category_ovr)}</strong>{' '}
-                    <span className="text-[#EBD0FB]">{player.app.category_override ? '(APP FIJO)' : '(APP)'}</span>
+                    {' · '}{ownBracket?.age_bracket_label ? `OVR en ${ownBracket.age_bracket_label}` : 'OVR de categoría'}:{' '}
+                    {player.app.category_ovr == null ? 'todavía no tiene' : (
+                      <>
+                        <strong className="text-white text-[15px]">{formatOvr(player.app.category_ovr)}</strong>{' '}
+                        <span className="text-[#EBD0FB]">{player.app.category_override ? '(APP FIJO)' : '(APP)'}</span>
+                      </>
+                    )}
                   </>
                 )}
                 {player.app.general_ovr != null && player.app.general_ovr !== player.app.ovr && (

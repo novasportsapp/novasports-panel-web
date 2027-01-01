@@ -373,10 +373,11 @@ export function RankingNovaPage() {
       const before = ` (antes ${formatOvr(v.before)}, ${v.was})`;
       // Con cuenta en la app, el cambio fue en el OVR de la app.
       const label = v.app && r.player.app?.adult ? 'OVR' : v.label;
-      const now = !v.bracket ? r.player.app?.open_ovr ?? r.player.ovr : r.player.app?.category_ovr;
+      const appNow = !v.bracket ? r.player.app?.open_ovr : r.player.app?.category_ovr;
+      const now = appNow ?? (!v.bracket ? r.player.ovr : null);
       toast.success(v.app
         ? v.value == null
-          ? `${v.name}: su ${label} vuelve al que calcula la app${now != null ? ` (ahora ${formatOvr(now)})` : ''}`
+          ? `${v.name}: su ${label} vuelve al ${appNow == null ? 'del ranking' : 'que calcula la app'}${now != null ? ` (ahora ${formatOvr(now)})` : ''}`
           : `${label} de ${v.name} en la app y en el ranking: ${v.value}${before}`
         : v.value == null ? `${v.name}: su ${label} vuelve al estimado (antes ${formatOvr(v.before)}, ${v.was})` : `${label} de ${v.name}: ${v.value}${before}`);
       qc.invalidateQueries({ queryKey: ['ranking-nova-duplicates'] });

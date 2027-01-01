@@ -117,7 +117,7 @@ export function RankingNovaOvrCell({
           <p>
             {appNumber && entry.ovr != null
               ? <>Esto cambia el {ctxLabel} de {name} en la app: de {formatOvr(entry.ovr)} a {value}. Quedará fijado.</>
-              : <>Esto pone el {ctxLabel} de {name} en la app: {value}. Quedará fijado.{entry.ovr != null && ` Hoy la app no tiene y en el ranking se ve ${formatOvr(entry.ovr)}.`}</>}
+              : <>Esto pone el {ctxLabel} de {name} en la app: {value}. Quedará fijado.{entry.ovr != null && ` Hoy la app no tiene OVR ${ctx === 'open' ? 'open' : `en ${bracketLabel}`} y en el ranking se ve ${formatOvr(entry.ovr)}.`}</>}
             {adultApp
               ? ' Es el de su tarjeta y el de Hombres / Mujeres.'
               : ctx === 'open'
@@ -135,7 +135,7 @@ export function RankingNovaOvrCell({
         title: `Quitar el ${ctxLabel} fijado en la app`,
         message: (
           <p>
-            {name} tiene cuenta en la app. Se quita el {ctxLabel} que se fijó a mano y vuelve al que calcula la app.
+            {name} tiene cuenta en la app. Se quita el {ctxLabel} que se fijó a mano y vuelve al que calcula la app; si la app no tiene, al del ranking.
             El cambio se aplica también en la app.
           </p>
         ),
