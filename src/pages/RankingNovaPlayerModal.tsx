@@ -674,10 +674,10 @@ export function RankingNovaPlayerModal({
                   inputRef={focus ? ovrRef : undefined}
                   helpId={`${bracketHelpId}-${i}`}
                   label={`OVR en ${label}`}
-                  where={`solo en ${label}`}
+                  where={`solo en ${label}${player.app && !own ? '; su tarjeta no cambia' : ''}`}
                   app={own ? { value: b.ovr ?? player.app?.category_ovr ?? null, fixed: !!b.ovr_override } : null}
                   card={own}
-                  note={bracketFromBefore(b) ? `Es el que tenía cuando era ${label}.` : player.app && !own ? 'Su tarjeta no cambia.' : null}
+                  note={bracketFromBefore(b) ? `Es el que tenía cuando era ${label}.` : null}
                   estimate={b.bracket_ovr}
                   dormantManual={own ? b.manual_ovr ?? null : null}
                   value={raw}
