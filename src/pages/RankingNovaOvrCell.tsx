@@ -215,8 +215,10 @@ export function RankingNovaOvrCell({
     );
   }
 
-  const estimated = entry.ovr != null && !fromApp && !fromBefore && !entry.ovr_is_manual;
-  const tagged = (fromApp && !ageUnknown) || fromBefore || entry.ovr_is_manual || estimated;
+  // Con cuenta pero sin número en la app, el que se ve es el del ranking (a mano o estimado).
+  const appNumber = fromApp && !ageUnknown && (entry.ovr_source == null || entry.ovr_source === 'app');
+  const estimated = entry.ovr != null && !ageUnknown && !appNumber && !fromBefore && !entry.ovr_is_manual;
+  const tagged = appNumber || fromBefore || entry.ovr_is_manual || estimated;
   const describedBy = [tagged ? manualId : null, blocked ? lockId : null].filter(Boolean).join(' ') || undefined;
   return (
     <>
@@ -237,7 +239,7 @@ export function RankingNovaOvrCell({
         <span className={'font-bold tabular-nums text-[14px] ' + (fixed ? 'text-nova-cyan' : 'text-white')}>
           {formatOvr(entry.ovr)}
         </span>
-        {ageUnknown ? null : fromApp
+        {ageUnknown ? null : appNumber
           ? <AppTag fixed={fixed} id={manualId} />
           : fromBefore ? <BeforeTag label={bracketLabel} id={manualId} />
           : entry.ovr_is_manual ? <ManualTag what="OVR" id={manualId} />
@@ -245,7 +247,7 @@ export function RankingNovaOvrCell({
         {blocked && <span id={lockId} className="sr-only">{blockedText}</span>}
       </button>
       {/* Con el dedo no se ve el title: el motivo va escrito. */}
-      {ageUnknown && <div aria-hidden className="text-[10px] text-amber-300">Sin edad: recarga la página</div>}
+      {ageUnknown && <div aria-hidden className="text-[10px] text-amber-300">No leímos su edad: recarga la página</div>}
       {children}
     </>
   );
