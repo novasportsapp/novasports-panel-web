@@ -36,14 +36,28 @@ export function ovrFromBefore(entry: Pick<Entry, 'app_athlete_id' | 'ovr_target'
   return !!entry.app_athlete_id && entry.ovr_target === 'ranking' && entry.ovr_source === 'app';
 }
 
+/**
+ * El número que se ve viene de su cuenta. false si la app todavía no tiene uno
+ * ahí: entonces el ranking muestra el suyo (a mano o el estimado).
+ */
+export function ovrAppNumber(entry: Pick<Entry, 'app_athlete_id' | 'ovr_target' | 'ovr_source'>): boolean {
+  return ovrFromApp(entry) && (entry.ovr_source == null || entry.ovr_source === 'app');
+}
+
 /** Hay algo que quitar: el fijado en la app, el puesto a mano o el de cuando era de esa categoría. */
 export function ovrIsFixed(entry: Entry): boolean {
-  return ovrFromApp(entry) ? entry.app_ovr_override === true : entry.ovr_is_manual || ovrFromBefore(entry);
+  return ovrAppNumber(entry) ? entry.app_ovr_override === true : entry.ovr_is_manual || ovrFromBefore(entry);
 }
 
 /** Ese número viene de cuando era de esa categoría (no lo puso nadie en el ranking). */
 export function bracketFromBefore(b: Pick<Bracket, 'ovr_target' | 'ovr_source'>): boolean {
   return b.ovr_target !== 'app' && b.ovr_source === 'app';
+}
+
+/** La categoría de su edad sin número en la app: su fila muestra el del ranking. */
+export function bracketInRanking(b: Pick<Bracket, 'ovr' | 'ovr_target' | 'ovr_source'>): { ovr: number; manual: boolean } | null {
+  return b.ovr_target === 'app' && b.ovr != null && (b.ovr_source === 'manual' || b.ovr_source === 'bracket')
+    ? { ovr: b.ovr, manual: b.ovr_source === 'manual' } : null;
 }
 
 /** Lo que va escrito en el campo de una categoría: null = vacío (estimado, o lo que calcule la app). */

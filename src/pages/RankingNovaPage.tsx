@@ -31,7 +31,7 @@ import {
   rowOriginNotes, verificationBadge,
 } from '@/lib/verification';
 import { ManualTag, RankingNovaOvrCell, ovrContextOf } from './RankingNovaOvrCell';
-import { listJoin, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
+import { listJoin, ovrAppNumber, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
 import type { RankingNovaCandidate, RankingNovaEntry, RankingNovaGender, RankingNovaRecalcSummary } from '@/types';
 import {
   MERGE_CHUNK_SIZE, appRaiseFailedText, batchSummaryText, candidateKey, defaultKeep, finalOvr, groupSkips, isWarned,
@@ -403,8 +403,9 @@ export function RankingNovaPage() {
   const submitOvr = (key: string, e: RankingNovaEntry, name: string, value: number | null) => {
     if (ovrSending.current || saveOvr.isPending) return;
     ovrSending.current = true;
-    const app = ovrFromApp(e);
-    const was = ovrFromBefore(e) ? `el de cuando su categoría era ${e.age_bracket_label ?? 'esa'}` : app ? (ovrIsFixed(e) ? 'fijado' : 'calculado') : e.ovr_is_manual ? 'manual' : 'estimado';
+    // Poner un número en una fila de su cuenta lo fija en la app; quitar el del ranking no toca la app.
+    const app = value == null ? ovrAppNumber(e) : ovrFromApp(e);
+    const was = ovrFromBefore(e) ? `el de cuando su categoría era ${e.age_bracket_label ?? 'esa'}` : ovrAppNumber(e) ? (ovrIsFixed(e) ? 'fijado' : 'calculado') : e.ovr_is_manual ? 'manual' : 'estimado';
     saveOvr.mutate({ key, id: e.player_id, name, value, before: e.ovr, app, was, label: ovrLabel(e), bracket: ovrContextOf(e) === 'open' ? null : e.age_bracket });
   };
 

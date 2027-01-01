@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useConfirm } from '@/ui/Confirm';
 import { formatOvr } from '@/lib/formatOvr';
 import { ovrError } from './RankingNovaPlayerModal';
-import { ovrAgeUnknown, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
+import { ovrAgeUnknown, ovrAppNumber, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from '@/lib/bracketOvr';
 import type { RankingNovaEntry } from '@/types';
 
 /**
@@ -58,6 +58,8 @@ export function RankingNovaOvrCell({
   const fromApp = ovrFromApp(entry);
   const fromBefore = ovrFromBefore(entry);
   const fixed = ovrIsFixed(entry);
+  // Con cuenta pero sin número en la app, el que se ve es el del ranking (a mano o estimado).
+  const appNumber = ovrAppNumber(entry) && !ovrAgeUnknown(entry);
   const ctx = ovrContextOf(entry);
   // Adulto con cuenta: el open y el de categoría son el mismo número (y el de su tarjeta).
   const adultApp = fromApp && entry.app_adult === true;
@@ -113,7 +115,9 @@ export function RankingNovaOvrCell({
         title: `Cambiar el ${ctxLabel} en la app`,
         message: (
           <p>
-            Esto cambia el {ctxLabel} de {name} en la app: de {formatOvr(entry.ovr)} a {value}. Quedará fijado.
+            {appNumber && entry.ovr != null
+              ? <>Esto cambia el {ctxLabel} de {name} en la app: de {formatOvr(entry.ovr)} a {value}. Quedará fijado.</>
+              : <>Esto pone el {ctxLabel} de {name} en la app: {value}. Quedará fijado.{entry.ovr != null && ` Hoy la app no tiene y en el ranking se ve ${formatOvr(entry.ovr)}.`}</>}
             {adultApp
               ? ' Es el de su tarjeta y el de Hombres / Mujeres.'
               : ctx === 'open'
@@ -127,7 +131,7 @@ export function RankingNovaOvrCell({
       if (!ok) { onCancel(true); return; }  // el foco vuelve a la celda, también tras salir del campo
     }
     if (value === null) {
-      const ok = await confirm(fromApp ? {
+      const ok = await confirm(appNumber ? {
         title: `Quitar el ${ctxLabel} fijado en la app`,
         message: (
           <p>
@@ -215,8 +219,6 @@ export function RankingNovaOvrCell({
     );
   }
 
-  // Con cuenta pero sin número en la app, el que se ve es el del ranking (a mano o estimado).
-  const appNumber = fromApp && !ageUnknown && (entry.ovr_source == null || entry.ovr_source === 'app');
   const estimated = entry.ovr != null && !ageUnknown && !appNumber && !fromBefore && !entry.ovr_is_manual;
   const tagged = appNumber || fromBefore || entry.ovr_is_manual || estimated;
   const describedBy = [tagged ? manualId : null, blocked ? lockId : null].filter(Boolean).join(' ') || undefined;

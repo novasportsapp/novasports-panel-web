@@ -3,7 +3,7 @@
  * Un OVR por categoría de edad en el Ranking NOVA (186).
  */
 import assert from 'node:assert/strict';
-import { bracketFormFrom, bracketFromBefore, bracketPatch, bracketSaved, listJoin, ovrAgeUnknown, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from './bracketOvr';
+import { bracketFormFrom, bracketFromBefore, bracketInRanking, bracketPatch, bracketSaved, listJoin, ovrAgeUnknown, ovrAppNumber, ovrFromApp, ovrFromBefore, ovrIsFixed, ovrLabel } from './bracketOvr';
 
 const b = (age_bracket: string, label: string, extra: object = {}) => ({
   age_bracket, age_bracket_label: label, bracket_ovr: 80, ovr: 80, ovr_source: 'bracket' as const, manual_ovr: null,
@@ -29,6 +29,12 @@ assert.equal(bracketFromBefore(propia), false);
 assert.equal(bracketSaved(antes), 83);
 assert.deepEqual(bracketPatch([antes], { JUNIOR_U18: '' }), { JUNIOR_U18: null });
 
+// La de su edad, sin número en la app: se ve el del ranking.
+assert.equal(bracketInRanking(propia), null);
+assert.deepEqual(bracketInRanking({ ...propia, ovr: 77, ovr_source: 'manual' }), { ovr: 77, manual: true });
+assert.deepEqual(bracketInRanking({ ...propia, ovr: 75, ovr_source: 'bracket' }), { ovr: 75, manual: false });
+assert.equal(bracketInRanking(u12), null, 'sin cuenta no aplica');
+
 // La tabla.
 const fila = { app_athlete_id: null, ovr_target: 'ranking' as const, ovr_source: 'bracket' as const, app_ovr_override: false,
   ovr_is_manual: false, ovr_context: 'category' as const, age_bracket: 'JUNIOR_U14', age_bracket_label: 'Sub-14' };
@@ -40,6 +46,9 @@ assert.equal(ovrFromApp({ app_athlete_id: 'a', ovr_target: 'ranking' }), false, 
 assert.equal(ovrFromApp({ app_athlete_id: 'a', ovr_target: null }), true, 'sin saber su edad, se pide confirmación');
 assert.equal(ovrFromBefore({ app_athlete_id: 'a', ovr_target: 'ranking', ovr_source: 'app' }), true);
 assert.equal(ovrFromBefore({ app_athlete_id: 'a', ovr_target: 'app', ovr_source: 'app' }), false);
+assert.equal(ovrAppNumber({ app_athlete_id: 'a', ovr_target: 'app', ovr_source: 'app' }), true);
+assert.equal(ovrAppNumber({ app_athlete_id: 'a', ovr_target: 'app', ovr_source: 'manual' }), false, 'la app no tiene número');
+assert.equal(ovrIsFixed({ ...fila, app_athlete_id: 'a', ovr_target: 'app', ovr_source: 'manual', ovr_is_manual: true }), true, 'el del ranking se puede quitar');
 assert.equal(ovrIsFixed(fila), false);
 assert.equal(ovrIsFixed({ ...fila, ovr_is_manual: true }), true);
 assert.equal(ovrIsFixed({ ...fila, app_athlete_id: 'a', ovr_source: 'app' }), true, 'el de antes se puede quitar');
